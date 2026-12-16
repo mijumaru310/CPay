@@ -55,22 +55,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\emulator.ps1 setup
 
 結合試験で意図的に競合させると、Emulatorがロックタイムアウトを出力する場合があります。再試行後の検証結果と終了コードを確認してください。初期化する場合は .local、node_modules、.next、tsconfig.tsbuildinfo、next-env.d.ts の生成物だけを取り除きます。package-lock.json は残します。
 
-## Cloud Run 配備準備（未実施）
+## Cloud Run 配備前の確認
 
-本番には専用プロジェクト、Firestore Native モードの既定DB、Secret Manager の cpay-admin-password、実行用サービスアカウントが必要です。Firestoreのルールとインデックスは firebase.json を参照してください。既存DBへ一括適用すると他アプリにも影響するので専用環境で差分を確認します。
-
-- 実行アカウントには対象DBの roles/datastore.user と対象シークレットだけの roles/secretmanager.secretAccessor を設定します。サービスアカウント鍵は作成不要です。
-- 配備担当には Cloud Run へのソース配備と実行アカウントの利用権限、ビルド用アカウントには Cloud Run ビルド権限が必要です。公開設定を変更する権限は管理者が扱います。Cloud Run、Cloud Build、Artifact Registry、Firestore、Secret Manager のAPIを準備します。
-- 本番は CPAY_ADMIN_PASSWORD を Secret Manager から注入し、必要に応じて CPAY_ORIGIN に末尾スラッシュのない公開URLを設定します。PORT はCloud Runが指定します。FIRESTORE_EMULATOR_HOST、ローカル用のプロジェクトID、鍵ファイルは渡しません。Dockerfile は単一ホストの npm start 相当で起動します。cpay.cmd はローカル専用です。
-
-以下は配備許可を得た後の例です。今回はクラウドへの操作を行っていません。
+[配備手順と公開の判断基準](docs/deploy.md) を参照してください。検証環境と本番環境を分け、まず非公開で検証します。Google Cloud CLI がある Windows 環境で、上記の依存関係と Emulator を準備し、ローカルサーバーを止めて実行します。
 
 ```powershell
-docker build -t cpay:local .
-docker run --rm -p 127.0.0.1:8080:8080 cpay:local
-# 別ターミナルでトップページと /debug がそれぞれ200・404か確認
-gcloud run deploy cpay --source . --project PROJECT_ID --region asia-northeast1 --service-account cpay-runtime@PROJECT_ID.iam.gserviceaccount.com --set-secrets CPAY_ADMIN_PASSWORD=cpay-admin-password:1 --no-allow-unauthenticated
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\preflight.ps1
 ```
 
-上記は非公開の検証配備です。一般参加用の公開には別途承認後にCloud Runの呼出設定を変更します。管理者ログイン、2台でのHTTPSカメラ、40人試験、リビジョン変更時の復帰を確認してから本番利用します。障害時はCloud Runのトラフィックを直前の正常リビジョンへ戻し、DBの互換性を確認します。進行中の試合を削除しないでください。#   C P a y  
- 
+送信候補の照合、lint・型・単体試験、本番ビルド、Emulator 結合試験、Chrome での強制終了と自然終了、本番モードのアクセス制御確認を順に行います。ポート3186も使用します。ファイル一覧の照合だけなら末尾に `-FilesOnly` を追加します。どちらもデプロイやクラウドへのファイル送信は行いません。

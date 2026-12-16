@@ -121,7 +121,14 @@ try {
     await click(p, "試合に参加する");
     await wait(p, /参加完了/);
   }
-  await wait(a, /PLAY TIPS/);
+  // The first player may have cycled through tips while the second joined.
+  await click(a, "一時停止");
+  await wait(a, "自動再生");
+  const tips = a.locator(".lobby .tip b").first();
+  const current = Number((await tips.innerText()).match(/(\d+)\s*\//)?.[1]);
+  assert.ok(Number.isInteger(current) && current >= 1);
+  for (let i = 1; i < current; i++) await click(a, "前へ");
+  await wait(a, /PLAY TIPS\s*1\s*\//);
   const icon = await a
     .locator('link[rel="icon"][href*="icon"]')
     .first()
