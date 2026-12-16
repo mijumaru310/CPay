@@ -57,12 +57,21 @@ export type Player = {
   resets: number;
   rev: number;
   history: Entry[];
-  friends: Record<string, { name: string; traded: boolean }>;
+  wishes?: Skill[];
+  signal?: { id: string; from: string; to: string; until: number };
+  letter?: { id: string; name: string; amount: number; skill: Skill };
+  friends: Record<
+    string,
+    { name: string; traded: boolean; wishes?: Skill[]; paired?: boolean }
+  >;
   invite: string;
   request: string;
   requestName: string;
   applied: string;
 };
+export function totalTrades(player: Player) {
+  return player.history.filter((e) => !!e.peer).length;
+}
 export type Standing = {
   name: string;
   balance: Balance;

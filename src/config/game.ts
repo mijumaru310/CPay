@@ -1,6 +1,6 @@
 import { skills, ids, effects, type Skill } from "./skills";
 export const game = {
-  version: "0.6.0",
+  version: "0.7.0",
   slot: {
     free: [60000, 80000],
     stakes: [5000, 10000, 20000],
@@ -21,7 +21,12 @@ export const game = {
   seconds: 600,
   initial: { re: 100000, im: 0 },
   initialCards: ["rotate_p60", "reverse", "real_bonus"] as Skill[],
-  bankruptcy: { limit: 2, cards: 2, balance: { re: 100000, im: 0 } },
+  bankruptcy: {
+    resetActions: true,
+    limit: 2,
+    cards: 2,
+    balance: { re: 100000, im: 0 },
+  },
   emergency: 1,
   trades: 15,
   draw: { limit: 10, cost: 10000, weights: { N: 70, R: 25, SSR: 5 } },
@@ -35,6 +40,7 @@ export const game = {
     base: 10000,
     feverMultiplier: 2,
   },
+  social: { limit: 3, ttl: 30000, bonuses: [30000, 50000, 70000], wishes: 3 },
   campaign: {
     registration: { card: "rotate_n60" as Skill, limit: 3 },
     trade: { card: "real_bonus" as Skill, limit: 3 },

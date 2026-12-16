@@ -114,6 +114,18 @@ export async function action(
         Player | undefined;
       check(peer && peer.friends[pid], "友達が見つかりません");
     }
+    if (["signal", "sync", "stopSignal"].includes(kind)) {
+      check(
+        c.social &&
+          typeof b.opponent === "string" &&
+          b.opponent !== pid &&
+          Object.hasOwn(me.friends, b.opponent),
+        "友達を選んでください",
+      );
+      peer = (await tx.get(people.doc(b.opponent))).data() as
+        Player | undefined;
+      check(peer && Object.hasOwn(peer.friends, pid), "友達を確認できません");
+    }
     const at = clock();
     check(
       room.status === "RUNNING" && at >= room.start && at < room.end,
@@ -142,6 +154,96 @@ export async function action(
     let marketHit = false;
     let gamble = false;
     switch (kind) {
+      case "wish": {
+        check(
+          c.social &&
+            typeof b.skillId === "string" &&
+            Object.hasOwn(c.skills, b.skillId),
+          "カードを選んでください",
+        );
+        const skill = b.skillId as Skill;
+        const list = me.wishes ?? [];
+        const remove = list.includes(skill);
+        check(remove || list.length < c.social.wishes, "リストがいっぱいです");
+        me.wishes = remove ? list.filter((x) => x !== skill) : [...list, skill];
+        for (const friend of Object.keys(me.friends))
+          tx.update(people.doc(friend), {
+            ["friends." + pid + ".wishes"]: me.wishes,
+          });
+        text =
+          c.skills[skill].name +
+          (remove ? " をリストから外しました" : " を友達に共有しました");
+        break;
+      }
+      case "signal":
+      case "stopSignal":
+      case "sync": {
+        check(peer && c.social, "協力相手を確認してください");
+        const rules = c.social;
+        const link = me.signal;
+        if (kind !== "signal") {
+          check(
+            link &&
+              link.id === b.challengeId &&
+              link.id === peer.signal?.id &&
+              link.until > at,
+            "合図が終了しています",
+          );
+          delete me.signal;
+          delete peer.signal;
+          if (kind === "stopSignal") {
+            text = "合図を終了しました";
+            otherText = me.name + "さんとの合図が終了しました";
+            break;
+          }
+          check(
+            link.to === pid && link.from === peer.id,
+            "相手の返事を待ってください",
+          );
+        }
+        for (const [p, q] of [
+          [me, peer],
+          [peer, me],
+        ]) {
+          check(!p.friends[q.id].paired, "このペアは協力済みです");
+          check(
+            Object.values(p.friends).filter((f) => f.paired).length <
+              rules.limit,
+            "協力できる組数の上限です",
+          );
+          check(!p.signal || p.signal.until <= at, "別の合図が進行中です");
+        }
+        if (kind === "signal") {
+          me.signal = peer.signal = {
+            id: randomUUID(),
+            from: pid,
+            to: peer.id,
+            until: Math.min(room.end, at + rules.ttl),
+          };
+          text = peer.name + "さんに合図を送りました";
+          otherText = me.name + "さんから協力の合図！";
+        } else {
+          const amount =
+            rules.bonuses[Math.floor(rolls[0] * rules.bonuses.length)];
+          const deliver = (p: Player, q: Player, n: number) => {
+            const skill = draw(rolls[n], rolls[n + 1], c);
+            give(p, skill);
+            p.friends[q.id].paired = true;
+            p.balance = add(p.balance, cents(0, amount));
+            p.letter = { id: link!.id, name: q.name, amount, skill };
+            return (
+              q.name +
+              "さんと協力成功　＋" +
+              amount / 100 +
+              "i円 ・ " +
+              c.skills[skill].name
+            );
+          };
+          text = deliver(me, peer, 1);
+          otherText = deliver(peer, me, 3);
+        }
+        break;
+      }
       case "spin": {
         const s = c.slot,
           n = me.spins ?? 0,
@@ -387,6 +489,18 @@ export async function action(
         for (const card of me.cards)
           if (card.code) change(card.code, { state: "CANCELLED" });
         me.resets++;
+        if (c.bankruptcy.resetActions) {
+          me.bought = {};
+          me.trades =
+            me.draws =
+            me.fusions =
+            me.spins =
+            me.battles =
+            me.rescues =
+              0;
+          delete me.lastSpin;
+          delete me.lastBattle;
+        }
         me.cards = [];
         me.balance = c.bankruptcy.balance;
         text =
@@ -532,7 +646,12 @@ export async function action(
             true,
             c,
           );
-          p.friends[q.id] = { name: q.name, traded: !friends };
+          p.friends[q.id] = {
+            ...record,
+            name: q.name,
+            traded: !friends,
+            ...(c.social ? { wishes: q.wishes ?? [] } : {}),
+          };
           return summary + (bonus ? "　特典 " + give(p, bonus) : "　特典上限");
         };
         text = report(me, peer, true);

@@ -134,6 +134,35 @@ try {
     .first()
     .getAttribute("href");
   assert.ok((await a.request.get(new URL(icon, base).href)).ok());
+  const swipe = async (dx, dy = 0) =>
+    a.locator(".lobby").evaluate(
+      (el, [dx, dy]) => {
+        for (const [type, x, y] of [
+          ["touchstart", 150, 130],
+          ["touchend", 150 + dx, 130 + dy],
+        ]) {
+          const touch = new Touch({
+            identifier: 1,
+            target: el,
+            clientX: x,
+            clientY: y,
+          });
+          el.dispatchEvent(
+            new TouchEvent(type, {
+              bubbles: true,
+              touches: type === "touchstart" ? [touch] : [],
+              changedTouches: [touch],
+            }),
+          );
+        }
+      },
+      [dx, dy],
+    );
+  await swipe(-90);
+  await wait(a, /虚数を手に入れよう/);
+  await swipe(90);
+  await wait(a, /PLAY TIPS\s*1\s*\//);
+  await swipe(-60, 120);
   await click(a, "次へ");
   await wait(a, /虚数を手に入れよう/);
   await a.waitForTimeout(1200);
@@ -146,6 +175,44 @@ try {
   await admin.locator('svg[aria-label="参加用QR"]').waitFor();
   await wait(a, "利用可能残高");
   await wait(b, "利用可能残高");
+  await a.locator(".game-start").waitFor({ state: "attached" });
+  const tour = a.locator(".walkthrough");
+  await tour.waitFor();
+  await click(b, "スキップ");
+  await click(a, "次へ");
+  await wait(a, /2 \/ 6/);
+  const checkSpot = async (target) => {
+    await a.waitForFunction((t) => {
+      const spot = document
+        .querySelector(".tour-spot")
+        ?.getBoundingClientRect();
+      const node = document
+        .querySelector('[data-tour="' + t + '"]')
+        ?.getBoundingClientRect();
+      return (
+        spot &&
+        node &&
+        Math.abs(spot.top + 4 - node.top) < 2 &&
+        spot.top >
+          document.querySelector(".walkthrough").getBoundingClientRect()
+            .bottom &&
+        spot.bottom < innerHeight - 50
+      );
+    }, target);
+  };
+  await checkSpot("pay");
+  await a.screenshot({ path: ".local/tour.png" });
+  await click(a, "戻る");
+  await checkSpot("balance");
+  for (const target of ["pay", "cards", "play", "market", "friends"]) {
+    await click(a, "次へ");
+    await checkSpot(target);
+  }
+  await click(a, "はじめる");
+  await click(a, "その他");
+  await click(a, "使い方をもう一度見る");
+  await checkSpot("balance");
+  await click(a, "スキップ");
   await wait(a, /通常分（範囲外）/);
   assert.equal((await a.request.get(base + "/api/admin/games")).status(), 401);
   await a.reload();
@@ -201,7 +268,7 @@ try {
   await a.getByLabel("並べ替え").selectOption({ label: "新しい順" });
   await a.getByRole("button", { name: "使用する", exact: true }).press("Enter");
   await wait(a, /使用　REAL BONUS/);
-  await click(a, "ホーム");
+  await click(a, "ℂ Pay ホームへ戻る");
   await click(a, /ガチャ/);
   await a.route(
     "**/draw",
@@ -262,6 +329,7 @@ try {
     }, pixels);
   }
   await click(b, /支払う.*QRを読む/);
+  await wait(b, /購入するカードのQRコード/);
   if (!natural) {
     await b.getByLabel("コード", { exact: true }).fill(code);
     await click(b, "確認");
@@ -378,6 +446,7 @@ try {
     await wait(guest, /途中参加できます/);
     await guest.getByLabel("ニックネーム").fill("途中参加");
     await click(guest, "試合に参加する");
+    await click(guest, "スキップ");
     await click(guest, /ビットスロット/);
     await click(guest, "無料で回す");
     await wait(guest, /を賭ける ・ 残り10回/);
@@ -389,12 +458,27 @@ try {
     await wait(guest, /角度一致/);
     await click(guest, /ガチャ/);
     await click(guest, "1枚引く");
+    await guest.locator(".reveal[open]").waitFor();
+    const originalModal = await guest.locator(".reveal").elementHandle();
+    await guest.route(
+      "**/draw",
+      async (route) => {
+        await sleep(600);
+        await route.continue();
+      },
+      { times: 1 },
+    );
     for (let n = 9; n >= 0; n--) {
       await guest
         .locator("dialog")
         .getByText(new RegExp("残り" + n + "回"))
         .waitFor();
+      assert.ok(await originalModal.evaluate((d) => d.isConnected && d.open));
       if (n) await click(guest, "もう一回引く");
+      if (n === 9) {
+        await wait(guest, /抽選結果を確認中/);
+        assert.ok(await originalModal.evaluate((d) => d.isConnected && d.open));
+      }
     }
     await wait(guest, /上限に達しました/);
     assert.ok(
@@ -434,6 +518,35 @@ try {
     console.log(
       "PASS: repeat draws on imaginary axis stop before the cap when funds run out",
     );
+    await click(b, "閉じる");
+    await click(b, "ℂ Pay ホームへ戻る");
+    await click(b, /友達と遊ぶ/);
+    await click(a, "友達");
+    await click(a, "追加");
+    await b.locator(".friend-profile .wish").waitFor();
+    await click(a, "合図を送る");
+    await click(b, "合図に応える");
+    for (const p of [a, b]) {
+      await p.locator("dialog.mail[open]").waitFor();
+      await click(p, "封を開ける");
+      await wait(p, /残高と手持ちに追加/);
+      await p.waitForTimeout(1200);
+      await p.screenshot({
+        path: p === b ? ".local/letter.png" : ".local/letter-reduced.png",
+      });
+      await click(p, "閉じる");
+      await wait(p, /✓ 協力成功/);
+    }
+    await b
+      .locator(".wish")
+      .getByRole("button", { name: "売る", exact: true })
+      .first()
+      .click();
+    await wait(b, /売る・QRを作る/);
+    await click(a, "届いた手紙を見る");
+    await click(a, "手紙を開く");
+    await click(a, "閉じる");
+    console.log("PASS: shared wish, two-player sync, letter and replay");
   }
 } catch (e) {
   for (const p of pages)

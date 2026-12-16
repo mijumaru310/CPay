@@ -14,7 +14,7 @@ import {
   type Input,
 } from "@/lib/firebase/store";
 import { action, lookup } from "@/lib/firebase/actions";
-import type { Room } from "@/lib/game/model";
+import { totalTrades, type Room } from "@/lib/game/model";
 export const runtime = "nodejs";
 const respond = (data: unknown, status = 200) =>
   NextResponse.json(data, {
@@ -110,7 +110,8 @@ async function handler(req: NextRequest) {
           now: data.now,
           room: data.room,
           points: data.players?.map((p) => p.balance),
-          sales: (data.players ?? []).reduce((s, p) => s + p.trades, 0) / 2,
+          sales:
+            (data.players ?? []).reduce((s, p) => s + totalTrades(p), 0) / 2,
         });
       return respond(data);
     }

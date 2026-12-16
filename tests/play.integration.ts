@@ -68,9 +68,14 @@ export async function play() {
   const reset = await get();
   assert.equal(reset.cards.length, 2);
   assert.equal(reset.balance.re, 100000);
-  assert.equal(reset.draws, 1);
+  assert.equal(reset.draws, 0);
+  assert.equal(reset.trades, 0);
+  assert.deepEqual(reset.bought, {});
+  assert.deepEqual(reset.claims, old.claims);
+  assert.equal(reset.resets, 1);
+  assert.deepEqual(reset.history.slice(1), old.history);
   assert.deepEqual(reset.friends, old.friends);
-  assert.equal(reset.rescues, 1);
+  assert.equal(reset.rescues, 0);
   await assert.rejects(act(b, "buy", { code: listed.code }));
   await one([
     act(a, "bankruptcy", { expectedRevision: reset.rev }),

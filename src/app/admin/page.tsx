@@ -1,4 +1,5 @@
 "use client";
+import { totalTrades } from "@/lib/game/model";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
@@ -384,7 +385,7 @@ export default function Admin() {
                   <section className="box">
                     <h2>
                       参加者 ・ 取引{" "}
-                      {people.reduce((n, p) => n + p.trades, 0) / 2}件
+                      {people.reduce((n, p) => n + totalTrades(p), 0) / 2}件
                     </h2>
                     <Plane points={people.map((p) => p.balance)} />
                     {rank(people).map((p) => (
@@ -397,8 +398,8 @@ export default function Admin() {
                           {magnitude(p.balance).toFixed(2)}点
                         </b>
                         <p>
-                          ガチャ {p.draws}回 ・ 売買 {p.trades}回 ・ 破産{" "}
-                          {p.resets}回
+                          ガチャ {p.draws}回 ・ 累計売買 {totalTrades(p)}回 ・
+                          破産 {p.resets}回
                         </p>
                         <small>
                           {p.cards

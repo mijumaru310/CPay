@@ -2,6 +2,9 @@
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
+import Letter from "@/components/letter";
+import Friends from "@/components/friends";
+import Tour from "@/components/tour";
 import Plane from "@/components/plane";
 import Reader from "@/components/reader";
 import { type View, clock, remaining } from "@/lib/game/model";
@@ -43,6 +46,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
     p = view.me!,
     c = r.config,
     z = p.balance;
+  const [tour, setTour] = useState(false);
   const [tab, setTab] = useState("ホーム"),
     [selected, select] = useState(""),
     [degrees, rotate] = useState(0);
@@ -67,6 +71,18 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
   );
   const chosen = materials.filter((id) => available.some((x) => x.id === id));
   const challenge = p.challenge && p.challenge.until > now ? p.challenge : null;
+  const signal = p.signal && p.signal.until > now ? p.signal : null;
+  const alert =
+    signal?.to === p.id
+      ? p.friends[signal.from]?.name +
+        "さんから合図　残り" +
+        Math.ceil((signal.until - now) / 1000) +
+        "秒"
+      : p.request
+        ? p.requestName + "さんから友達申請"
+        : challenge?.receiver === p.id
+          ? "対戦の招待が届きました"
+          : "";
   const theta = angle(z);
   const friends = Object.values(p.friends);
   const contacts = new Set(p.history.map((e) => e.peer).filter(Boolean)).size;
@@ -98,7 +114,8 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
     p.rescues < c.emergency;
   return (
     <>
-      <div className="box summary">
+      <Tour replay={tour} done={() => setTour(false)} />
+      <div className="box summary" data-tour="balance">
         <div className="flex justify-between text-sm">
           <span>利用可能残高</span>
           <b className="text-primary">残り {clock(remaining(r, now))}</b>
@@ -117,7 +134,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           <small>偏角 {theta === null ? "なし" : theta.toFixed(1) + "°"}</small>
         </div>
         {tab === "ホーム" ? (
-          <div className="grid grid-cols-2 gap-2">
+          <div data-tour="pay" className="grid grid-cols-2 gap-2">
             <Button className="pay-action" onClick={() => go("支払う")}>
               <Icon name="支払う" />
               <span>
@@ -144,9 +161,29 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           </button>
         )}
       </div>
+      {alert && (tab !== "友達" || signal?.to === p.id) && (
+        <button
+          className="friend-alert"
+          onClick={() =>
+            tab === "友達"
+              ? document
+                  .querySelector(".pair-call")
+                  ?.scrollIntoView({ block: "center" })
+              : go(
+                  challenge?.receiver === p.id &&
+                    signal?.to !== p.id &&
+                    !p.request
+                    ? "コードバトル"
+                    : "友達",
+                )
+          }
+        >
+          {alert}　確認する ›
+        </button>
+      )}
       {tab === "ホーム" && (
         <>
-          <div className="box grid grid-cols-3 gap-2">
+          <div data-tour="cards" className="box grid grid-cols-3 gap-2">
             {["カード", "ショップ", "ガチャ"].map((t, i) => (
               <button className="tile" key={t} onClick={() => go(t)}>
                 <b>
@@ -165,8 +202,23 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
               </button>
             ))}
           </div>
+          {c.social && (
+            <button
+              data-tour="friends"
+              className="battle-link friend-link"
+              onClick={() => go("友達")}
+            >
+              <Icon name="友達" />
+              <span>
+                <strong>友達と遊ぶ</strong>
+                <small>協力ミッション・ほしい物リスト</small>
+              </span>
+              <b>{friends.length}人 ›</b>
+            </button>
+          )}
           {c.slot && (
             <button
+              data-tour="play"
               className="battle-link slot-link"
               onClick={() => go("ビットスロット")}
             >
@@ -218,7 +270,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                 </h2>
                 <small>あと {clock(Math.ceil((m.until - now) / 1000))}</small>
               </div>
-              <div className="flex items-center">
+              <div data-tour="market" className="flex items-center">
                 <div className="w-1/2">
                   <Plane
                     points={[z]}
@@ -234,14 +286,14 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                     <p>
                       ±{c.market.justRange}°で＋
                       {(c.market.just *
-                        (m.fever ? c.market.feverMultiplier ?? 1 : 1)) /
+                        (m.fever ? (c.market.feverMultiplier ?? 1) : 1)) /
                         100}
                     </p>
                   ) : null}
                   <p>
                     ±{c.market.range}°で＋
                     {(c.market.hit *
-                      (m.fever ? c.market.feverMultiplier ?? 1 : 1)) /
+                      (m.fever ? (c.market.feverMultiplier ?? 1) : 1)) /
                       100}
                   </p>
                   <small>次回 {m.next === null ? "なし" : m.next + "°"}</small>
@@ -541,30 +593,9 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
         <>
           <section className="box">
             <h2>友達の輪</h2>
-            {c.slot && (
-              <button
-                className="battle-link slot-link"
-                onClick={() => go("ビットスロット")}
-              >
-                <span className="bit-mark" aria-hidden="true">
-                  01
-                </span>
-                <span>
-                  <strong>ビットスロット</strong>
-                  <small>
-                    {p.spins
-                      ? "虚部を賭けて 111 を狙おう"
-                      : "初回無料 ・ 虚部が必ず増える"}
-                  </small>
-                </span>
-                <b>
-                  {p.spins
-                    ? "残り" + (c.slot.limit + 1 - p.spins) + "回"
-                    : "＋" + c.slot.free[0] / 100 + "i円〜"}{" "}
-                  ›
-                </b>
-              </button>
-            )}
+            <p>
+              片方が友達QRを見せ、もう片方が下で読み取ります。最後にQRを見せた人が承認してください。
+            </p>
             {c.battle && (
               <Button variant="outline" onClick={() => go("コードバトル")}>
                 コードバトルで対戦
@@ -604,12 +635,13 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
             ) : (
               <Button onClick={() => send("invite")}>友達QRを見せる</Button>
             )}
-            {friends.map((f) => (
-              <div key={f.name} className="row">
-                {f.name}
-                <small>{f.traded ? "初取引済み" : "初取引前"}</small>
-              </div>
-            ))}
+            {!c.social &&
+              friends.map((f) => (
+                <div key={f.name} className="row">
+                  {f.name}
+                  <small>{f.traded ? "初取引済み" : "初取引前"}</small>
+                </div>
+              ))}
           </section>
           {p.applied ? (
             <Button onClick={() => send("withdraw", { code: p.applied })}>
@@ -617,6 +649,17 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
             </Button>
           ) : (
             reader(true)
+          )}
+          {c.social && (
+            <Friends
+              view={view}
+              now={now}
+              send={send}
+              sell={(id) => {
+                go("受け取る");
+                select(id);
+              }}
+            />
           )}
         </>
       )}
@@ -642,10 +685,22 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           <Button disabled={!eligible} onClick={() => send("emergency")}>
             緊急回転　残り{c.emergency - p.rescues}回
           </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              go("ホーム");
+              setTour(true);
+            }}
+          >
+            使い方をもう一度見る
+          </Button>
           <h2>自己破産　残り{c.bankruptcy.limit - p.resets}回</h2>
           <p>
             残高を{format(c.bankruptcy.balance)}に戻し、カードをランダムに
-            {c.bankruptcy.cards}枚配布します。利用回数・友達は維持します。
+            {c.bankruptcy.cards}枚配布します。
+            {c.bankruptcy.resetActions
+              ? "ガチャ・購入・売買・合成・スロット・対戦・緊急回転の回数が戻ります。友達・特典・協力・市場の受取記録と履歴は残ります。"
+              : "利用回数・友達は維持します。"}
           </p>
           {revision === undefined ? (
             <Button
@@ -680,16 +735,29 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           )}
         </section>
       )}
+      {p.letter && (
+        <div className={tab === "友達" ? "box text-center" : ""}>
+          {/* A modal must stay mounted when the player changes tabs. */}
+          <Letter
+            replay={tab === "友達"}
+            key={p.letter.id}
+            letter={p.letter}
+            config={c}
+          />
+        </div>
+      )}
       <nav>
         {tabs.map((t) => (
           <button
             key={t}
+            data-tour={!c.social && t === "友達" ? "friends" : undefined}
             aria-current={tab === t ? "page" : undefined}
             onClick={() => go(t)}
           >
             <Icon name={t} />
             {t}
-            {t === "友達" && (p.request || challenge?.receiver === p.id)
+            {t === "友達" &&
+            (p.request || signal?.to === p.id || challenge?.receiver === p.id)
               ? " ●"
               : ""}
           </button>

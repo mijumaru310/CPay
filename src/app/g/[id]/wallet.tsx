@@ -25,6 +25,7 @@ export default function Wallet({ id }: { id: string }) {
     axis?: "re" | "im";
     id: string;
   }>();
+  const [homeKey, goHome] = useState(0);
   const [sound, setSound] = useState(true);
   const announced = useRef(false);
   const note = notice.text;
@@ -159,10 +160,13 @@ export default function Wallet({ id }: { id: string }) {
   const left = Math.max(0, (r?.config.draw.limit ?? 0) - (me?.draws ?? 0));
   return (
     <main className="wallet" onClickCapture={prepareSound}>
-      <Splash />
+      <Splash
+        key={me && r?.status === "RUNNING" ? "start" : "open"}
+        start={!!me && r?.status === "RUNNING"}
+      />
       {acquired && r?.status === "RUNNING" && (
         <Reveal
-          key={acquired.id}
+          pullId={acquired.id}
           skill={acquired.skill}
           silent={acquired.silent}
           again={
@@ -171,13 +175,13 @@ export default function Wallet({ id }: { id: string }) {
                   left,
                   cost: format(fee),
                   reason: busy
-                    ? "残高を確認中"
+                    ? "抽選結果を確認中…"
                     : !left
                       ? "上限に達しました"
                       : shortage(me.balance, fee) || "",
                   draw: () => {
                     if (!busy && left && !shortage(me.balance, fee)) {
-                      reveal(undefined);
+                      notify("");
                       void dispatch("draw", { axis: acquired.axis });
                     }
                   },
@@ -189,7 +193,21 @@ export default function Wallet({ id }: { id: string }) {
         />
       )}
       <header className="brand">
-        <b>ℂ Pay</b>
+        {me && r?.status === "RUNNING" ? (
+          <button
+            className="min-h-11 cursor-pointer"
+            type="button"
+            aria-label="ℂ Pay ホームへ戻る"
+            onClick={() => {
+              goHome((n) => n + 1);
+              window.scrollTo(0, 0);
+            }}
+          >
+            <b>ℂ Pay</b>
+          </button>
+        ) : (
+          <b>ℂ Pay</b>
+        )}
         <span>{me?.name || "ゲーム内通貨"}</span>
         <Guide view={view} compact />
         <button
@@ -288,7 +306,7 @@ export default function Wallet({ id }: { id: string }) {
             )}
           </section>
         ) : (
-          <Dashboard view={view} send={dispatch} />
+          <Dashboard key={homeKey} view={view} send={dispatch} />
         )}
       </fieldset>
     </main>

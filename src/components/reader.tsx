@@ -135,6 +135,11 @@ export default function Reader({
   return (
     <div className="box">
       <h2>{friend ? "友達に申請する" : "支払う"}</h2>
+      {!friend && (
+        <p className="market-preview">
+          売る人に「受け取る」で購入するカードのQRコードを表示してもらい、下の「QRを読み取る」でスキャンしてください。カード名と金額を確認してから支払います。
+        </p>
+      )}
       {camera ? (
         <Camera
           read={read}

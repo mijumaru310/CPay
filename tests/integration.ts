@@ -1,3 +1,4 @@
+import { social } from "./social.integration";
 import { playgrounds } from "./playgrounds.integration";
 import { limits } from "./limits.integration";
 import { boundaries } from "./boundaries.integration";
@@ -7,6 +8,7 @@ import { deleteApp, getApps } from "firebase-admin/app";
 async function run() {
   try {
     if (process.argv[4] === "limits") return await limits();
+    await social();
     await rooms();
     await play();
     await boundaries();

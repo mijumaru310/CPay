@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Skill } from "@/config/skills";
 import type { Config } from "@/config/game";
 import { Foil } from "./foil";
@@ -24,12 +24,12 @@ export function Sparks() {
     </div>
   );
 }
-export function Splash() {
+export function Splash({ start = false }: { start?: boolean }) {
   return (
-    <div className="splash" aria-hidden="true">
+    <div className={start ? "splash game-start" : "splash"} aria-hidden="true">
       <div className="app-mark">ℂ</div>
       <b>ℂ Pay</b>
-      <p>お金に、虚数という選択肢を。</p>
+      <p>{start ? "ゲームスタート" : "お金に、虚数という選択肢を。"}</p>
     </div>
   );
 }
@@ -74,12 +74,14 @@ function Orbit({ level }: { level: number }) {
 }
 
 export function Reveal({
+  pullId,
   skill,
   config,
   close,
   again,
   silent = false,
 }: {
+  pullId?: string;
   again?: { left: number; cost: string; reason: string; draw: () => void };
   skill: Skill;
   config: Config;
@@ -91,19 +93,24 @@ export function Reveal({
   const s = config.skills[skill],
     tier = s.rarity;
   const cue = timing[tier];
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = dialog.current!;
     el.showModal();
     el.focus({ preventScroll: true });
+    return () => el.close();
+  }, []);
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.classList.remove("instant");
+    el.scrollTop = 0;
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     if (!silent) cancel.current = fanfare(tier, reduced ? 0 : cue);
     return () => {
       cancel.current?.();
-      el.close();
     };
-  }, [cue, tier, silent]);
+  }, [cue, tier, silent, pullId]);
   function finish() {
     const el = dialog.current;
     if (!el || el.classList.contains("instant")) return;
@@ -118,7 +125,7 @@ export function Reveal({
       className={"reveal " + tier}
       style={{ "--cue": cue + "s" } as CSSProperties}
     >
-      <div className="unboxing">
+      <div key={pullId} className="unboxing">
         <div className="pull-origin">
           <i />
           {again ? "CARD DRAW" : "CARD GET"}
@@ -160,7 +167,7 @@ export function Reveal({
           <p>{s.effect}</p>
         </div>
       </div>
-      <footer className="pull-footer">
+      <footer className="pull-footer" aria-live="polite">
         {again && (
           <p>
             残り{again.left}回　{again.reason || "1回 " + again.cost}
