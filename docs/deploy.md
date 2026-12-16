@@ -46,3 +46,5 @@ gcloud.cmd run services update-traffic cpay --project PROJECT_ID --region asia-n
 
 - 対象は cpay-stg-261216-fb627f の asia-northeast1、サービス cpay。認証必須。初回リビジョン cpay-00001-4cj、切替試験後 cpay-00002-wq4。試験内容は [D3・D4](tasks.md) を参照。
 - 検証イメージは `asia-northeast1-docker.pkg.dev/cpay-stg-261216-fb627f/cloud-run-source-deploy/cpay@sha256:e7409d655deeb2d92c505b3ed548d3c7b3822e83b9304a8b5923114550dc5158`。本番候補にする前に Q2・Q3 を確認する。
+
+検証環境は利用者の指示で一時公開中。2026-12-16 に v0.7（debb464、ビルド 5b40ae93-a830-4b76-9102-988d8ca7563f）を cpay-v07-debb464 に反映。旧室のルールは保持。終了の指示時は検証サービスの allUsers に対する roles/run.invoker を解除し匿名アクセス拒否を確認する。
