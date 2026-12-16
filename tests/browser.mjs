@@ -419,7 +419,11 @@ try {
   await click(admin, "ゲーム開始");
   await wait(a, "利用可能残高");
   await wait(b, "利用可能残高");
-  await click(a, "友達");
+  await click(a, /コードバトル/);
+  await click(a, "友達と対戦");
+  await wait(a, /同じ試合での友達登録が必要/);
+  assert.equal(await a.getByRole("button", { name: /問題を見る/ }).count(), 0);
+  await click(a, "友達QRで登録する");
   await click(a, "友達QRを見せる");
   const friend = await a
     .locator("strong")
@@ -432,7 +436,20 @@ try {
   await click(a, "承認");
   await wait(a, /友達になりました/);
   await wait(b, /友達になりました/);
+  await click(b, "友達");
   console.log("PASS: friend campaign");
+  await click(a, "コードバトルで対戦");
+  await wait(a, "対戦相手を選ぶ");
+  assert.equal(
+    await a
+      .getByRole("button", { name: "友達と対戦" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await click(a, /れん.*選ぶ/);
+  await wait(a, "れんさんと対戦");
+  await click(a, "CPU戦");
+  await wait(a, "問題を見る");
   const answer = async (p) => {
     for (let i = 0; i < 3; i++)
       await p.locator(".box fieldset").nth(i).locator("button").first().click();
@@ -458,19 +475,47 @@ try {
   await a.screenshot({ path: ".local/battle.png", fullPage: true });
   await click(a, /を賭けて回答を確定/);
   await wait(a, /CPU.*問正解/);
-  await a.getByLabel("対戦相手").selectOption({ index: 1 });
-  await click(a, "問題を見る");
+  await click(a, "友達と対戦");
+  await click(a, /れん.*選ぶ/);
+  await wait(a, "れんさんと対戦");
+  await click(a, "友達");
+  await click(a, "れんさんとコードバトル");
+  await wait(a, "れんさんと対戦");
+  await a.screenshot({ path: ".local/duel-select.png", fullPage: true });
+  await click(a, "友達戦の問題を見る");
   await answer(a);
-  await click(a, /で友達を招待/);
+  await click(a, /でれんさんを招待する/);
   await wait(a, /の回答待ち/);
-  await click(b, "ホーム");
-  await click(b, /コードバトル/);
+  await click(b, /あおいさんから対戦の招待.*回答する/);
   await wait(b, /からの招待/);
   await answer(b);
   await click(b, /を賭けて回答を確定/);
   await wait(b, /あなた.*問正解/);
   await wait(a, /あなた.*問正解/);
-  console.log("PASS: practice, CPU and friend battle");
+  const outcomes = await Promise.all(
+    [a, b].map(
+      async (page) =>
+        (
+          await (
+            await page.request.get(
+              base + "/api/games/" + restartedId + "/state",
+            )
+          ).json()
+        ).me,
+    ),
+  );
+  assert.deepEqual(
+    outcomes.map((x) => x.battles),
+    [2, 1],
+  );
+  assert.equal(outcomes[0].lastBattle.id, outcomes[1].lastBattle.id);
+  assert.deepEqual(
+    outcomes.map((x) => x.lastBattle.name),
+    ["れん", "あおい"],
+  );
+  console.log(
+    "PASS: no friends, friend selection, direct invite, accept from friends, paired results",
+  );
   await a.emulateMedia({ reducedMotion: "reduce" });
   await click(a, "カード");
   await a.getByLabel("並べ替え").selectOption({ label: "名前順" });

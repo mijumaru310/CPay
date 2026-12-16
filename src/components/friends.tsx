@@ -12,11 +12,13 @@ export default function Friends({
   now,
   send,
   sell,
+  duel,
 }: {
   view: View;
   now: number;
   send: (kind: string, body: object) => Promise<void>;
   sell: (id: string) => void;
+  duel: (id: string) => void;
 }) {
   const p = view.me!,
     c = view.room.config,
@@ -82,6 +84,15 @@ export default function Friends({
                 )
               )}
             </div>
+            {c.battle && (!p.challenge || p.challenge.until <= now) && (
+              <Button
+                variant="outline"
+                className="my-2 w-full h-auto whitespace-normal break-all"
+                onClick={() => duel(id)}
+              >
+                {f.name}さんとコードバトル
+              </Button>
+            )}
             <small>ほしい物</small>
             {!f.wishes?.length && <span>　未登録</span>}
             {f.wishes?.map((skill) => {

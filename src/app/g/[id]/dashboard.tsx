@@ -80,9 +80,15 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
         "秒"
       : p.request
         ? p.requestName + "さんから友達申請"
-        : challenge?.receiver === p.id
-          ? "対戦の招待が届きました"
-          : "";
+        : "";
+  const [battleTarget, chooseOpponent] = useState<{
+    id: string | null;
+    previous?: string;
+  }>({ id: "" });
+  function challengeFriend(id: string | null) {
+    chooseOpponent({ id, previous: p.lastBattle?.id });
+    go("コードバトル");
+  }
   const theta = angle(z);
   const friends = Object.values(p.friends);
   const contacts = new Set(p.history.map((e) => e.peer).filter(Boolean)).size;
@@ -161,26 +167,31 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           </button>
         )}
       </div>
-      {alert && (tab !== "友達" || signal?.to === p.id) && (
+      {challenge?.receiver === p.id && tab !== "コードバトル" && (
         <button
-          className="friend-alert"
-          onClick={() =>
-            tab === "友達"
-              ? document
-                  .querySelector(".pair-call")
-                  ?.scrollIntoView({ block: "center" })
-              : go(
-                  challenge?.receiver === p.id &&
-                    signal?.to !== p.id &&
-                    !p.request
-                    ? "コードバトル"
-                    : "友達",
-                )
-          }
+          className="friend-alert duel-alert"
+          onClick={() => challengeFriend(challenge.sender)}
         >
-          {alert}　確認する ›
+          {p.friends[challenge.sender]?.name}さんから対戦の招待　残り
+          {Math.ceil((challenge.until - now) / 1000)}秒　回答する ›
         </button>
       )}
+      {alert &&
+        challenge?.receiver !== p.id &&
+        (tab !== "友達" || signal?.to === p.id) && (
+          <button
+            className="friend-alert"
+            onClick={() =>
+              tab === "友達"
+                ? document
+                    .querySelector(".pair-call")
+                    ?.scrollIntoView({ block: "center" })
+                : go("友達")
+            }
+          >
+            {alert}　確認する ›
+          </button>
+        )}
       {tab === "ホーム" && (
         <>
           <div data-tour="cards" className="box grid grid-cols-3 gap-2">
@@ -242,7 +253,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
             </button>
           )}
           {c.battle && (
-            <button className="battle-link" onClick={() => go("コードバトル")}>
+            <button className="battle-link" onClick={() => challengeFriend("")}>
               <Icon name="コードバトル" />
               <span>
                 <strong>コードバトル</strong>
@@ -341,7 +352,17 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
         </>
       )}
       {tab === "ビットスロット" && <Slot view={view} send={send} />}
-      {tab === "コードバトル" && <Battle view={view} now={now} send={send} />}
+      {tab === "コードバトル" && (
+        <Battle
+          key={challenge?.id ?? "setup"}
+          view={view}
+          now={now}
+          send={send}
+          initialOpponent={battleTarget.id}
+          previous={battleTarget.previous}
+          register={() => go("友達")}
+        />
+      )}
       {tab === "支払う" && reader(false)}
       {tab === "ショップ" && (
         <section className="box">
@@ -597,7 +618,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
               片方が友達QRを見せ、もう片方が下で読み取ります。最後にQRを見せた人が承認してください。
             </p>
             {c.battle && (
-              <Button variant="outline" onClick={() => go("コードバトル")}>
+              <Button variant="outline" onClick={() => challengeFriend(null)}>
                 コードバトルで対戦
               </Button>
             )}
@@ -652,6 +673,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           )}
           {c.social && (
             <Friends
+              duel={challengeFriend}
               view={view}
               now={now}
               send={send}
