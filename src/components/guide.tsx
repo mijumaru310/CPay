@@ -7,6 +7,7 @@ import type { View } from "@/lib/game/model";
 import { angle, format, magnitude, type Balance } from "@/lib/complex";
 import { market } from "@/lib/game/rules";
 import { simulate, type Move } from "@/lib/game/preview";
+import { Foil } from "./foil";
 import { Art } from "./art";
 import Plane from "./plane";
 
@@ -17,7 +18,8 @@ const tips: Record<Skill, string> = {
   reverse: "両方が負なら、まとめて正に戻すチャンス。",
   conjugate: "虚部が負のとき、実部を変えずに虚部を正にできます。",
   absolute: "虚部での買い物を済ませてから、全額を実部に集めよう。",
-  euler: "目標角度から自分の偏角を引いた分だけ回転し、さらに残高を1.2倍に伸ばせます。",
+  euler:
+    "目標角度から自分の偏角を引いた分だけ回転し、さらに残高を1.2倍に伸ばせます。",
   real_bonus: "実部が負だと原点に近づくことがあります。先に符号を確認。",
   imaginary_bonus: "虚部の支払いを増やしたいときに。実部はそのままです。",
   dark_real: "実部がすでに負なら、さらに原点から離せます。",
@@ -345,6 +347,11 @@ function Sheet({
                           </small>
                         </div>
                       </summary>
+                      {s.rarity !== "N" && (
+                        <div className="collection-foil">
+                          <Foil config={c} skill={id} />
+                        </div>
+                      )}
                       <p>{s.effect}</p>
                       <p>{tips[id]}</p>
                       <p>売買価格 {format(s.trade)}</p>

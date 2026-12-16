@@ -21,6 +21,7 @@ export default function Wallet({ id }: { id: string }) {
     [nickname, name] = useState("");
   const [acquired, reveal] = useState<{
     skill: Skill;
+    silent: boolean;
     axis?: "re" | "im";
     id: string;
   }>();
@@ -82,6 +83,7 @@ export default function Wallet({ id }: { id: string }) {
         if (result.acquired)
           reveal({
             skill: result.acquired,
+            silent: !!pending,
             axis: op.kind === "draw" ? op.body.axis : undefined,
             id: op.body.opId,
           });
@@ -90,8 +92,7 @@ export default function Wallet({ id }: { id: string }) {
           [
             "buy",
             "shop",
-            "draw",
-            "fuse",
+
             "use",
             "claim",
             "spin",
@@ -163,6 +164,7 @@ export default function Wallet({ id }: { id: string }) {
         <Reveal
           key={acquired.id}
           skill={acquired.skill}
+          silent={acquired.silent}
           again={
             acquired.axis && me
               ? {
