@@ -482,9 +482,14 @@ html:has(.wallet) {
 .lobby,
 .reels {
   color: white;
-  background: radial-gradient(circle at 50% 5%, #4d4290, #0c1c39 83%);
+  background-color: #070f21;
   border-radius: 16px;
   overflow: hidden;
+}
+.lobby {
+  background-image: url("/lobby.webp");
+  background-position: center top;
+  background-size: cover;
 }
 .loading-line {
   height: 4px;
@@ -522,6 +527,7 @@ html:has(.wallet) {
   }
 }
 .reels {
+  background: #0e0a1c url("/slot.webp") center / 100% 100% no-repeat;
   display: flex;
   gap: 10px;
   justify-content: center;
@@ -576,22 +582,25 @@ html:has(.wallet) {
   }
 }
 .standings {
+  container-type: inline-size;
   margin: 14px auto 0;
 }
 .champions {
   position: relative;
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    #483880 0%,
-    #18254b 58%,
-    #0a1631
-  );
+  background: #04091b url("/victory.webp") center 66% / cover no-repeat;
   text-align: center;
   color: white;
   border-radius: 20px;
   padding: 24px 14px;
   overflow: hidden;
   isolation: isolate;
+}
+/* Keep both crystal edges in narrow cards, including the admin preview. */
+@container (max-width: 520px) {
+  .champions {
+    background-size: 100% min(100%, 85cqi);
+    background-position: center bottom;
+  }
 }
 .champions svg {
   margin: auto;
@@ -602,7 +611,8 @@ html:has(.wallet) {
   color: #fff1bf;
   font-size: 1.45em;
   line-height: 1.35;
-  margin: 10px 0;
+  margin: 10px 13%;
+  overflow-wrap: anywhere;
 }
 .champions b {
   font-size: 1.5em;

@@ -74,6 +74,19 @@ const click = (p, name) =>
     .first()
     .click();
 const wait = (p, t) => p.getByText(t).first().waitFor();
+
+async function checkBackground(page, selector, asset) {
+  const src = await page.locator(selector).evaluate(async (el) => {
+    const url =
+      getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
+    if (!url) throw new Error("背景が未設定です");
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return new URL(url).pathname;
+  });
+  assert.equal(src, asset);
+}
 try {
   await Promise.all([ready(base), ready("http://127.0.0.1:8197")]);
   browser = await chromium.launch({ channel: "chrome", headless: true, env });
@@ -117,6 +130,7 @@ try {
   await click(a, "次へ");
   await wait(a, /虚数を手に入れよう/);
   await a.waitForTimeout(1200);
+  await checkBackground(a, ".lobby", "/lobby.webp");
   await a.screenshot({ path: ".local/lobby.png" });
   await click(a, "自動再生");
   await wait(a, /マイナスでも優勝/);
@@ -268,8 +282,13 @@ try {
   assert.ok(!(await projector.locator("body").innerText()).includes("あおい"));
   await click(admin, "結果を公開");
   await wait(projector, /優勝/);
+  await checkBackground(projector, ".champions", "/victory.webp");
   await projector.screenshot({ path: ".local/results.png" });
   await wait(a, /あなたは 1 位/);
+  await checkBackground(a, ".champions", "/victory.webp");
+  await a
+    .locator(".champions")
+    .screenshot({ path: ".local/winner.png", animations: "disabled" });
   await wait(b, /あなたは 2 位/);
   console.log(
     "PASS: mobile wallets, admin, sale, draw, bonus, reset, private results, publish",
@@ -357,6 +376,7 @@ try {
     await wait(guest, /を賭ける ・ 残り10回/);
     await wait(guest, /当選率 50%/);
     await guest.locator(".notice").waitFor({ state: "hidden", timeout: 7500 });
+    await checkBackground(guest, ".reels", "/slot.webp");
     await guest.screenshot({ path: ".local/slot.png" });
     await click(guest, "ホーム");
     await wait(guest, /角度一致/);
