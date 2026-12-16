@@ -13,6 +13,7 @@ import {
   token,
   type Input,
 } from "@/lib/firebase/store";
+import { deleteRoom } from "@/lib/firebase/delete-room";
 import { action, lookup } from "@/lib/firebase/actions";
 import { totalTrades, type Room } from "@/lib/game/model";
 export const runtime = "nodejs";
@@ -74,10 +75,16 @@ async function handler(req: NextRequest) {
       check(base === "games", "不明な操作です", 404);
       if (!id) {
         if (post) return respond(await create(b));
+        const limit = Number(req.nextUrl.searchParams.get("limit") ?? 100);
+        check(
+          Number.isSafeInteger(limit) && limit >= 1 && limit <= 100000,
+          "表示件数が不正です",
+          400,
+        );
         const list = await db()
           .collection("games")
           .orderBy("created", "desc")
-          .limit(100)
+          .limit(limit)
           .get();
         return respond(
           list.docs.map((doc) => {
@@ -85,6 +92,7 @@ async function handler(req: NextRequest) {
               doc.data() as Room;
             return {
               id,
+              deleting: !!doc.get("deleting"),
               status,
               created,
               start,
@@ -96,6 +104,10 @@ async function handler(req: NextRequest) {
           }),
         );
       }
+      if (post && kind === "delete" && parts.length === 3)
+        return respond(
+          await deleteRoom(id, b as Parameters<typeof deleteRoom>[1]),
+        );
       if (post) return respond(await manage(id, kind, b));
       const query = req.nextUrl.searchParams;
       const data = await state(

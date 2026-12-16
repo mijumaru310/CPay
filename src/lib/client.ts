@@ -6,10 +6,14 @@ export class RequestError extends Error {
     super(message);
   }
 }
-export async function request<T>(path: string, body?: object): Promise<T> {
+export async function request<T>(
+  path: string,
+  body?: object,
+  timeout = 10000,
+): Promise<T> {
   const response = await fetch("/api/" + path, {
     cache: "no-store",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(timeout),
     ...(body
       ? {
           method: "POST",

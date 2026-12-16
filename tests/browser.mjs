@@ -104,6 +104,45 @@ try {
   await admin.goto(base + "/admin");
   await admin.getByLabel("パスワード").fill(secret);
   await click(admin, "ログイン");
+  if (!natural) {
+    await click(admin, "試合を作成");
+    const href = await admin.locator('a[href*="/g/"]').getAttribute("href");
+    const old = href.split("/").at(-1);
+    const api = base + "/api/admin/games/" + old;
+    const unauthorized = await a.request.post(api + "/delete", {
+      headers: { Origin: base },
+      data: { confirmId: old.slice(-4) },
+    });
+    assert.equal(unauthorized.status(), 401);
+    const watcher = await page(360);
+    await watcher.goto(href);
+    await watcher.getByLabel("ニックネーム").fill("削除確認");
+    await click(watcher, "試合に参加する");
+    await wait(watcher, /参加完了/);
+    await admin
+      .getByRole("region", { name: "試合履歴の削除" })
+      .getByText(/1人/)
+      .waitFor();
+    await click(admin, "この試合を削除");
+    await click(admin, "キャンセル");
+    await click(admin, "この試合を削除");
+    const input = admin.getByLabel(/試合IDの末尾/);
+    await input.fill("!!!!");
+    assert.ok(
+      await admin.getByRole("button", { name: "完全に削除する" }).isDisabled(),
+    );
+    await input.fill(old.slice(-4));
+    await admin
+      .getByRole("region", { name: "試合履歴の削除" })
+      .screenshot({ path: ".local/delete-room.png" });
+    await click(admin, "完全に削除する");
+    await wait(admin, /完全に削除しました/);
+    await wait(watcher, /この試合は利用できません/);
+    await watcher.close();
+    assert.equal((await admin.request.get(api + "/monitor")).status(), 404);
+    assert.equal(await admin.locator("aside").getByText(old).count(), 0);
+    console.log("PASS: admin-only delete, cancel, confirm, removal and 404");
+  }
   if (natural) await admin.getByRole("spinbutton").fill("45");
   await click(admin, "試合を作成");
   const url = await admin.locator('a[href*="/g/"]').getAttribute("href");
@@ -172,6 +211,10 @@ try {
   await wait(a, /マイナスでも優勝/);
   await click(admin, "ゲーム開始");
   await wait(admin, "途中参加用QR");
+  assert.equal(
+    await admin.getByRole("button", { name: "この試合を削除" }).count(),
+    0,
+  );
   await admin.locator('svg[aria-label="参加用QR"]').waitFor();
   await wait(a, "利用可能残高");
   await wait(b, "利用可能残高");

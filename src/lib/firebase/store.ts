@@ -180,6 +180,7 @@ export function initial(id: string, name: string, r: Room): Player {
 export async function readRoom(tx: Transaction, ref: DocumentReference) {
   const room = (await tx.get(ref)).data() as Room | undefined;
   check(room, "試合が見つかりません", 404);
+  check(!room.deleting, "この試合は削除中です", 410);
   return room;
 }
 export function receipt(ref: DocumentReference, actor: string, op: string) {
@@ -297,6 +298,7 @@ export async function state(
   const ref = roomRef(id);
   const room = (await ref.get()).data() as Room | undefined;
   check(room, "試合が見つかりません", 404);
+  check(!room.deleting, "この試合は削除中です", 410);
   if (room.status === "RUNNING" && Date.now() >= room.end) {
     await manage(id, "finish", { opId: hash("timeout:" + id).slice(0, 36) });
     return stateAfterEnd(id, pid, admin, from, to);
@@ -311,7 +313,9 @@ async function stateAfterEnd(
   to?: number,
 ) {
   const ref = roomRef(id);
-  return project((await ref.get()).data() as Room, ref, pid, admin, from, to);
+  const room = (await ref.get()).data() as Room | undefined;
+  check(room && !room.deleting, "試合が見つかりません", 404);
+  return project(room, ref, pid, admin, from, to);
 }
 async function project(
   room: Room,

@@ -87,6 +87,7 @@ export type Result = {
   rows: Standing[];
 };
 export type Room = {
+  deleting?: boolean;
   id: string;
   status: "WAITING" | "RUNNING" | "FINISHED";
   count: number;

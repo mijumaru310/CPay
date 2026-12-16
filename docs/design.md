@@ -123,7 +123,7 @@ games/{gameId} に status, createdAt, durationSec, startsAt, endsAt, finishedAt,
 |権限|パスと入力|返却・処理|
 |---|---|---|
 |管理者|/login {password}, /logout|管理Cookie発行・失効|
-|管理者|/games {durationSec}, /games/{gid}/start, /finish, /publish（後二つも同じゲーム配下）|正の整数秒で新規作成、開始、強制終了、公開。ゲームの削除・巻戻しなし|
+|管理者|/games {durationSec}, /games/{gid}/start, /finish, /publish（後二つも同じゲーム配下）|正の整数秒で新規作成、開始、強制終了、公開。試合削除は R7 のみ、巻戻しなし|
 |管理者|GET /games/{gid}/monitor, GET /games/{gid}/display|監視は全件。投影は匿名座標・集計のみ、公開後に順位と名前を追加|
 |参加前|/session, /join {nickname}|Cookie準備、参加または既存本人を返す|
 |本人|GET /state, GET /history?cursor, GET /results|現在状態、本人履歴、終了後の結果。非公開時は本人残高・スコアだけ|
@@ -234,6 +234,9 @@ npm ci → 型検査・テスト → Next.js本番ビルド → Docker → Cloud
 - RとSSRは2枚のWebP画像内に絵柄をまとめ、Artで個別に表示する。Foilは試合に保存された表示名とレア度を使う。MAGNIFY の保存IDは double のまま維持する。
 - 確定済みの操作ごとにRevealを新規表示する。Nは0.50秒、Rは0.93秒、SSRは1.48秒で表面の表示と和音を開始する。タップで短縮し、閉じると音声出力を切断する。通信再送による復帰時には効果音を重ねない。
 - /debug のプレビューは開発時のみ。単独試験は node tests/reveal.mjs、既存の開発サーバーを使う場合は node tests/reveal.mjs --existing で行う。
+
+## R7 完全削除
+管理APIの POST games/{id}/delete で認証・送信元・確認文字・表示時点の状態を検証。試合に削除中フラグを付けて以降の変更を止める。配下コレクションを再帰削除し、最後に作成記録と親試合の再試合参照・再送記録、試合本体を除去。複数段階のため全体のロールバックはできない。途中で失敗しても試合本体が残り、管理画面から同じ削除を再実行できる。
 
 ## v0.7 友達とウォレット
 

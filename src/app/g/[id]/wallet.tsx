@@ -15,6 +15,7 @@ import Results from "@/components/results";
 export default function Wallet({ id }: { id: string }) {
   const root = "games/" + id + "/",
     key = "pending-" + id;
+  const [unavailable, setUnavailable] = useState(false);
   const [view, update] = useState<View>(),
     [notice, setNotice] = useState({ text: "" }),
     [busy, lock] = useState(false),
@@ -135,6 +136,15 @@ export default function Wallet({ id }: { id: string }) {
         if (sessionStorage.getItem(key)) await dispatch();
         else if (!sending.current) await refresh();
       } catch (e) {
+        if (
+          e instanceof RequestError &&
+          (e.status === 404 || e.status === 410)
+        ) {
+          stopped = true;
+          update(undefined);
+          setUnavailable(true);
+          return;
+        }
         notify(message(e));
       } finally {
         running = false;
@@ -153,6 +163,17 @@ export default function Wallet({ id }: { id: string }) {
       document.removeEventListener("visibilitychange", poll);
     };
   }, [key, root, refresh, dispatch, notify]);
+  if (unavailable)
+    return (
+      <main className="mx-auto max-w-lg p-6">
+        <section className="box">
+          <h1>この試合は利用できません</h1>
+          <p>
+            試合が削除されたか、参加リンクが無効です。主催者に新しい参加QRを確認してください。
+          </p>
+        </section>
+      </main>
+    );
   const me = view?.me,
     r = view?.room;
   const cost = r?.config.draw.cost ?? 0;

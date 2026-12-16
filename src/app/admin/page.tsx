@@ -12,7 +12,7 @@ import { game } from "@/config/game";
 
 type Summary = Pick<
   Room,
-  "id" | "created" | "status" | "start" | "end" | "count" | "next"
+  "id" | "created" | "status" | "start" | "end" | "count" | "next" | "deleting"
 > & { published: boolean };
 export default function Admin() {
   const [auth, login] = useState(false),
@@ -25,21 +25,73 @@ export default function Admin() {
     [data, update] = useState<View>();
   const [from, start] = useState(0),
     [to, end] = useState<number>();
+  const [limit, setLimit] = useState(100);
+  const [target, confirmDelete] = useState<Summary>();
+  const [suffix, setSuffix] = useState("");
+  const [deletedNotice, report] = useState("");
+  const removing = useRef(false);
   const seq = useRef(0);
+  async function erase() {
+    if (!target || removing.current || suffix !== target.id.slice(-4)) return;
+    removing.current = true;
+    lock(true);
+    seq.current++;
+    show("");
+    report("");
+    try {
+      const response = await request<{ deleted: boolean }>(
+        "admin/games/" + target.id + "/delete",
+        {
+          created: target.created,
+          status: target.status,
+          count: target.count,
+          published: target.published,
+          next: target.next,
+          confirmId: suffix,
+        },
+        120000,
+      );
+      if (!response.deleted) throw new Error();
+      setList((rows) => rows.filter((x) => x.id !== target.id));
+      choose("");
+      report("試合 " + target.id + " を完全に削除しました。");
+    } catch (e) {
+      confirmDelete(undefined);
+      show(
+        e instanceof RequestError && e.status < 500
+          ? e.message
+          : "削除の完了を確認できません。試合一覧で状態を確認し、削除中と表示されたら再試行してください。",
+      );
+    } finally {
+      removing.current = false;
+      lock(false);
+    }
+  }
   const refresh = useCallback(async () => {
+    if (removing.current) return;
     const n = ++seq.current;
     try {
-      const all = await request<Summary[]>("admin/games");
+      const all = await request<Summary[]>("admin/games?limit=" + limit);
       if (seq.current !== n) return;
       login(true);
       setList(all);
       if (!id) {
+        if (deletedNotice) return;
         const recent = all.find((x) => !x.next && x.status === "FINISHED");
         if (recent) select(recent.id);
         return;
       }
       const info = all.find((g) => g.id === id);
-      if (!info) return;
+      if (!info) {
+        select("");
+        update(undefined);
+        confirmDelete(undefined);
+        return;
+      }
+      if (info.deleting) {
+        update(undefined);
+        return;
+      }
       const filter =
         info.status === "FINISHED"
           ? "?from=" +
@@ -52,13 +104,15 @@ export default function Admin() {
       );
       if (seq.current === n) update(result);
     } catch (e) {
+      if (seq.current !== n) return;
       if (e instanceof RequestError && e.status === 401) {
         login(false);
+        confirmDelete(undefined);
         update(undefined);
         setList([]);
       } else show(message(e));
     }
-  }, [id, from, to]);
+  }, [id, from, to, limit, deletedNotice]);
   useEffect(() => {
     let active = true,
       handle: number;
@@ -73,6 +127,10 @@ export default function Admin() {
     };
   }, [refresh, auth]);
   function choose(next: string) {
+    seq.current++;
+    confirmDelete(undefined);
+    setSuffix("");
+    report("");
     select(next);
     start(0);
     end(undefined);
@@ -137,11 +195,20 @@ export default function Admin() {
           <span className="text-primary">ℂ Pay</span>　ゲーム管理
         </h1>
         {auth && (
-          <Button variant="outline" onClick={() => act("logout")}>
+          <Button
+            disabled={busy}
+            variant="outline"
+            onClick={() => act("logout")}
+          >
             ログアウト
           </Button>
         )}
       </header>
+      {deletedNotice && (
+        <p role="status" className="box text-teal-800 break-all">
+          {deletedNotice}
+        </p>
+      )}
       {error && (
         <p role="alert" className="notice" onClick={() => show("")}>
           {error}
@@ -204,15 +271,17 @@ export default function Admin() {
                     onClick={() => choose(g.id)}
                   >
                     <b>
-                      {g.next
-                        ? "中断・再試合あり"
-                        : g.published
-                          ? "発表済み"
-                          : g.status === "WAITING"
-                            ? "待機中"
-                            : g.status === "RUNNING"
-                              ? "開催中"
-                              : "終了"}{" "}
+                      {g.deleting
+                        ? "削除中・再試行可"
+                        : g.next
+                          ? "中断・再試合あり"
+                          : g.published
+                            ? "発表済み"
+                            : g.status === "WAITING"
+                              ? "待機中"
+                              : g.status === "RUNNING"
+                                ? "開催中"
+                                : "終了"}{" "}
                       ・ {g.count}人
                     </b>
                     <small className="block">
@@ -222,10 +291,22 @@ export default function Admin() {
                     <small>{g.id}</small>
                   </button>
                 ))}
+                {list.length === limit && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setLimit(limit + 100)}
+                  >
+                    以前の試合を表示
+                  </Button>
+                )}
               </section>
             </aside>
             <div className="min-w-0">
-              {r && data ? (
+              {list.find((g) => g.id === id)?.deleting ? (
+                <section className="box">
+                  削除処理中です。中断した場合は下のボタンから再開できます。
+                </section>
+              ) : r && data ? (
                 <>
                   <section className="box">
                     <div className="flex flex-wrap items-center justify-between">
@@ -415,6 +496,85 @@ export default function Admin() {
                   左の一覧から試合を選んでください。
                 </section>
               )}
+              {list
+                .filter((g) => g.id === id && g.status !== "RUNNING")
+                .map((g) => (
+                  <section
+                    key={g.id}
+                    className="box border border-red-200"
+                    aria-label="試合履歴の削除"
+                  >
+                    <h2>試合履歴の削除</h2>
+                    <p>
+                      {jst(g.created)} 作成 ・ {g.count}人 ・{" "}
+                      {g.status === "WAITING"
+                        ? "待機中"
+                        : g.published
+                          ? "発表済み"
+                          : "終了済み"}
+                    </p>
+                    <p className="break-all font-mono">
+                      {g.id.slice(0, -4)}
+                      <b className="text-red-700 underline">{g.id.slice(-4)}</b>
+                    </p>
+                    {!target ? (
+                      <Button
+                        variant="outline"
+                        className="text-red-700"
+                        onClick={() => {
+                          confirmDelete(g);
+                          setSuffix("");
+                          show("");
+                        }}
+                      >
+                        {g.deleting ? "削除を再試行" : "この試合を削除"}
+                      </Button>
+                    ) : (
+                      <form
+                        className="space-y-3"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void erase();
+                        }}
+                      >
+                        <p className="font-bold text-red-800">
+                          この試合の参加者・取引・カード・QR・結果をデータベースから完全に削除します。元に戻せません。
+                        </p>
+                        <p>
+                          この試合の参加リンクは使えなくなります。別の試合や、やり直しで作った試合は残ります。
+                        </p>
+                        <label className="block">
+                          確認のため試合IDの末尾4文字「{target.id.slice(-4)}
+                          」を入力
+                          <input
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            maxLength={4}
+                            className="block mt-2 w-full"
+                            value={suffix}
+                            onChange={(e) => setSuffix(e.target.value)}
+                          />
+                        </label>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => confirmDelete(undefined)}
+                          >
+                            キャンセル
+                          </Button>
+                          <Button
+                            type="submit"
+                            disabled={suffix !== target.id.slice(-4)}
+                          >
+                            {busy ? "削除中…" : "完全に削除する"}
+                          </Button>
+                        </div>
+                      </form>
+                    )}
+                  </section>
+                ))}
             </div>
           </div>
         )}
