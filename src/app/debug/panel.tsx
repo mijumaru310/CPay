@@ -1,5 +1,9 @@
 "use client";
 import { useState } from "react";
+import { Reveal } from "@/components/reveal";
+import { game } from "@/config/game";
+import type { Skill } from "@/config/skills";
+import { prepareSound } from "@/lib/sound";
 import { Button } from "@/components/ui/button";
 import { limit, names, newRound, record, snapshot } from "./model";
 
@@ -10,6 +14,7 @@ const actions = {
   bonus: "REAL BONUS を使う",
 };
 export default function DebugPanel() {
+  const [demo, preview] = useState<Skill>();
   const [rounds, setRounds] = useState(() => [newRound(1)]);
   const [selected, select] = useState(0);
   const [a, setA] = useState(0),
@@ -80,6 +85,36 @@ export default function DebugPanel() {
           ローカル専用
         </span>
       </header>
+      <section className={card}>
+        <h2>ガチャ演出プレビュー</h2>
+        <p>試合の残高や回数は変わりません。</p>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              "rotate_p60",
+              "schrodinger",
+              "euler",
+              "double",
+              "square",
+              "merge",
+            ] as const
+          ).map((id) => (
+            <Button
+              key={id}
+              variant="outline"
+              onClick={() => {
+                prepareSound();
+                preview(id);
+              }}
+            >
+              {game.skills[id].rarity} ・ {game.skills[id].name}
+            </Button>
+          ))}
+        </div>
+        {demo && (
+          <Reveal skill={demo} config={game} close={() => preview(undefined)} />
+        )}
+      </section>
       <p className="mb-5 text-sm text-slate-600">
         架空の5人と実部だけで試せるシミュレーターです。QR確認・決済成立を模擬します。再読み込みで記録は消えます。
       </p>

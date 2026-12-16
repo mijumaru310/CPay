@@ -117,9 +117,27 @@ const marks: Record<Skill, [string, string, string]> = {
     "M24 23l26 28 26-28M50 51v27M33 62l17 16 17-16M42 23h16",
   ],
 };
+// Row-major positions in the two shared texture sheets.
+const silver: Skill[] = [
+  "absolute",
+  "dark_real",
+  "dark_imaginary",
+  "amplifier",
+  "complex_boost",
+  "projection",
+  "schrodinger",
+  "vertical",
+  "sync",
+  "reboot",
+  "cross",
+];
+const rainbow: Skill[] = ["euler", "double", "square", "merge"];
 export function Art({ skill, size = 62 }: { skill: Skill; size?: number }) {
   const key = useId().replace(/:/g, "");
   const [low, light, shape] = marks[skill];
+  const ssr = rainbow.includes(skill);
+  const idx = (ssr ? rainbow : silver).indexOf(skill);
+  const cols = ssr ? 2 : 4;
   return (
     <svg
       className="art"
@@ -167,6 +185,52 @@ export function Art({ skill, size = 62 }: { skill: Skill; size?: number }) {
         d="M17 11l2 6 6 2-6 2-2 6-2-6-6-2 6-2z M82 75l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"
         fill="#fff"
       />
+      {idx >= 0 && (
+        <>
+          <defs>
+            <clipPath id={key + "clip"}>
+              <rect width="100" height="100" rx="18" />
+            </clipPath>
+            <linearGradient id={key + "rim"} x2="1" y2=".7">
+              {(ssr
+                ? [
+                    "#945aff",
+                    "#a6eeff",
+                    "#fff3b1",
+                    "#ff9bdc",
+                    "#7ee8ff",
+                    "#bf79ff",
+                  ]
+                : ["#8ea4c9", "#ffffff", "#a3b5db", "#f7ffff", "#8fa4c9"]
+              ).map((color, i, list) => (
+                <stop
+                  key={color + i}
+                  offset={i / (list.length - 1)}
+                  stopColor={color}
+                />
+              ))}
+            </linearGradient>
+          </defs>
+          <image
+            clipPath={"url(#" + key + "clip)"}
+            href={ssr ? "/prism-ssr.webp" : "/prism-r.webp"}
+            x={-(idx % cols) * 100}
+            y={-Math.floor(idx / cols) * 100}
+            width={cols * 100}
+            height={ssr ? 200 : 300}
+          />
+          <rect
+            x="2"
+            y="2"
+            width="96"
+            height="96"
+            rx="16"
+            stroke={"url(#" + key + "rim)"}
+            strokeWidth="4"
+            fill="none"
+          />
+        </>
+      )}
     </svg>
   );
 }

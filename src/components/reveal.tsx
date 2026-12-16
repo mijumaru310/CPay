@@ -2,7 +2,9 @@
 import { useEffect, useRef } from "react";
 import type { Skill } from "@/config/skills";
 import type { Config } from "@/config/game";
-import { Art } from "./art";
+import { Foil } from "./foil";
+import { fanfare } from "@/lib/sound";
+import type { CSSProperties } from "react";
 import { Button } from "./ui/button";
 
 export function Sparks() {
@@ -31,61 +33,150 @@ export function Splash() {
     </div>
   );
 }
+
+const timing = { N: 0.5, R: 0.93, SSR: 1.48 };
+function Orbit({ level }: { level: number }) {
+  return (
+    <div className="orbit" aria-hidden="true">
+      <div className="sky" />
+      <div className="wheel">
+        <svg viewBox="-150 -150 300 300" fill="none" stroke="currentColor">
+          <circle r="139" strokeWidth=".5" />
+          <circle r="133" strokeWidth="5" strokeDasharray="1 6.74" />
+          <circle r="108" strokeWidth=".7" strokeDasharray="42 8 5 8" />
+          {Array.from({ length: 12 }, (_, i) => (
+            <g key={i} transform={"rotate(" + i * 30 + ")"}>
+              <path d="M0-112v-15" />
+              <path d="M0-148l3 9-3 9-3-9z" fill="currentColor" stroke="none" />
+            </g>
+          ))}
+        </svg>
+      </div>
+      <div className="halo" />
+      <div className="halo second" />
+      <div className="burst" />
+      {Array.from({ length: 12 + level * 8 }, (_, i) => (
+        <i
+          key={i}
+          style={
+            {
+              "--phase": i * 137.508 + "deg",
+              "--distance": 42 + ((i * 19) % 37) + "%",
+              "--drift": ((i * 7) % 13) * 0.041 + "s",
+            } as CSSProperties
+          }
+        >
+          <b />
+        </i>
+      ))}
+    </div>
+  );
+}
+
 export function Reveal({
   skill,
   config,
   close,
   again,
+  silent = false,
 }: {
   again?: { left: number; cost: string; reason: string; draw: () => void };
   skill: Skill;
   config: Config;
   close: () => void;
+  silent?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<(() => void) | undefined>(undefined);
+  const s = config.skills[skill],
+    tier = s.rarity;
+  const cue = timing[tier];
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
-    return () => el.close();
-  }, []);
-  const s = config.skills[skill];
+    el.focus({ preventScroll: true });
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (!silent) cancel.current = fanfare(tier, reduced ? 0 : cue);
+    return () => {
+      cancel.current?.();
+      el.close();
+    };
+  }, [cue, tier, silent]);
+  function finish() {
+    const el = dialog.current;
+    if (!el || el.classList.contains("instant")) return;
+    el.classList.add("instant");
+    cancel.current?.();
+  }
   return (
     <dialog
-      aria-label="獲得カード"
       ref={dialog}
+      aria-label="獲得カード"
       onCancel={close}
-      className={"reveal " + s.rarity}
+      className={"reveal " + tier}
+      style={{ "--cue": cue + "s" } as CSSProperties}
     >
-      <Sparks />
-      <section>
-        <div className="radiance" />
-        <div className="pack">
-          <span>ℂ</span>
-          <b>COMPLEX PAY</b>
+      <div className="unboxing">
+        <div className="pull-origin">
+          <i />
+          {again ? "CARD DRAW" : "CARD GET"}
+          <i />
         </div>
-        <div className="revealed">
-          <b className="tier">{s.rarity}</b>
-          <Art skill={skill} size={184} />
-          <p>カード獲得</p>
+        <button
+          type="button"
+          className="stage"
+          onClick={finish}
+          aria-label="開封演出を完了"
+        >
+          <Orbit level={tier === "SSR" ? 3 : tier === "R" ? 2 : 1} />
+          <div className="pack" aria-hidden="true">
+            <div>ℂ</div>
+            <small>COMPLEX PAY</small>
+          </div>
+          <div className="prize">
+            <Foil skill={skill} config={config} />
+          </div>
+        </button>
+        <div className="pull-info">
+          <div className="stars" aria-hidden="true">
+            {Array.from(
+              { length: tier === "SSR" ? 5 : tier === "R" ? 3 : 1 },
+              (_, i) => (
+                <i
+                  key={i}
+                  style={{
+                    animationDelay:
+                      "calc(var(--cue) + " + (0.12 + i * 0.063) + "s)",
+                  }}
+                >
+                  ✦
+                </i>
+              ),
+            )}
+          </div>
           <h2>{s.name}</h2>
           <p>{s.effect}</p>
         </div>
-      </section>
-      {again && (
-        <p className="text-center mb-3">
-          残り{again.left}回　{again.reason || "1回 " + again.cost}
-        </p>
-      )}
-      <div className="flex justify-center gap-3">
-        <Button variant="outline" className="text-slate-900" onClick={close}>
-          閉じる
-        </Button>
-        {again && (
-          <Button disabled={!!again.reason} onClick={again.draw}>
-            もう一回引く
-          </Button>
-        )}
       </div>
+      <footer className="pull-footer">
+        {again && (
+          <p>
+            残り{again.left}回　{again.reason || "1回 " + again.cost}
+          </p>
+        )}
+        <div>
+          <Button variant="outline" onClick={close}>
+            閉じる
+          </Button>
+          {again && (
+            <Button disabled={!!again.reason} onClick={again.draw}>
+              もう一回引く
+            </Button>
+          )}
+        </div>
+      </footer>
     </dialog>
   );
 }

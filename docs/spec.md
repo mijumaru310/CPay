@@ -24,6 +24,11 @@
 - Z8　コードバトルの出題プールを JavaScript に加えて Python / TypeScript / C / Java / Go / Rust / Ruby の全8言語（30テンプレート）へ拡張する。
 - Z9　対面での個人間取引価格を全体的に引き上げ、非売品カードや個人枠カードの出品動機を高める。
 
+## 高レアの表示と開封
+
+- H1　透明なホログラムを基調に、Rは白銀、SSRは虹色の箔で区別する。カードの名称・効果とレア度を文字でも表示する。Nの絵柄は維持。
+- H2　開封の楽しみを増やすため、確定済みのレア度に応じて光と音を段階的に変える。演出のタップで結果まで短縮できる。閉じる・再抽選は独立した操作。動き軽減時は即時表示する。抽選確率、獲得物、残高、回数は変更しない。
+
 ## v0.5 追加ルール
 
 - Y1　ビットスロットは無料1回の後、最大20回。000でも勝てるようにし、111は純増3倍、000・011・101・110は純増1倍、残る3通りは掛け金を失う。各回独立。試合ごとに設定を固定する。
@@ -271,7 +276,7 @@ EULERは使用時に−180°〜180°の範囲から1°刻みで任意の回転�
 | dark_imaginary | DARK IMAGINARY | \(z\rightarrow z-400i\) | R |
 | amplifier | AMPLIFIER | \(z\rightarrow1.2z\) | R |
 | complex_boost | COMPLEX BOOST | \(z\rightarrow(1+0.5i)z\) | R |
-| double | DOUBLE | \(z\rightarrow2z\) | SSR |
+| double | MAGNIFY | \(z\rightarrow1.8z\) | SSR |
 
 資産増加系という分類ではあるが、現在の残高によっては絶対値が減少することもある。
 
@@ -368,7 +373,7 @@ z\rightarrow-z
 | AMPLIFIER | 200円 | 1 |
 | COMPLEX BOOST | 100＋100i 円 | 1 |
 
-DOUBLE、SQUARE、EULER、PROJECTION、SCHRÖDINGERはショップでは販売しない。
+MAGNIFY、SQUARE、EULER、PROJECTION、SCHRÖDINGERはショップでは販売しない。
 
 購入上限はショップからの直接購入にのみ適用する。ガチャやプレイヤー間取引で獲得した分は含めない。
 
@@ -433,7 +438,7 @@ DOUBLE、SQUARE、EULER、PROJECTION、SCHRÖDINGERはショップでは販売�
 | DARK IMAGINARY | 80円 |
 | AMPLIFIER | 150円 |
 | COMPLEX BOOST | 80＋80i 円 |
-| DOUBLE | 500円 |
+| MAGNIFY | 550円 |
 | SQUARE | 300＋200i 円 |
 | PROJECTION | 120円 |
 | SCHRÖDINGER | 120＋60i 円 |

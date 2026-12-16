@@ -459,113 +459,6 @@ html:has(.wallet) {
     opacity: 0;
   }
 }
-/* Reveal of the card already committed by the server */
-.reveal {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(92vw, 410px);
-  max-height: 95dvh;
-  padding: 25px 12px 20px;
-  border-radius: 26px;
-  background: #0b1a39;
-  color: white;
-  overflow: auto;
-  text-align: center;
-  --shine: #61eaff;
-}
-.reveal.R {
-  --shine: #dfa5ff;
-}
-.reveal.SSR {
-  --shine: #ffcf53;
-}
-.reveal::backdrop {
-  background: #060d21d9;
-  backdrop-filter: blur(5px);
-}
-.reveal section {
-  position: relative;
-  min-height: min(385px, 70dvh);
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  overflow: hidden;
-}
-.radiance {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--shine) 46%, transparent),
-    transparent 66%
-  );
-  z-index: -2;
-}
-.radiance::before {
-  content: "";
-  position: absolute;
-  inset: -45%;
-  background: repeating-conic-gradient(
-    from 0deg,
-    transparent 0 11deg,
-    var(--shine) 12deg 16deg,
-    transparent 17deg 28deg
-  );
-  opacity: 0.3;
-  mask-image: radial-gradient(circle, #000, transparent 44%);
-  animation: twirl 4s ease-out both;
-}
-.pack {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 24px;
-  background: linear-gradient(
-    125deg,
-    #f7f5ff,
-    #b6d7ff 22%,
-    white 40%,
-    #e4c8ff 70%,
-    #fff
-  );
-  color: #193554;
-  width: 158px;
-  height: 210px;
-  border: 6px double #fff;
-  border-radius: 16px;
-  font-size: 75px;
-  font-weight: 900;
-  box-shadow: 0 0 38px var(--shine);
-  animation: unseal 0.94s ease-in both;
-}
-.pack b {
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-}
-.revealed {
-  display: grid;
-  place-items: center;
-  gap: 8px;
-  padding: 10px 0 20px;
-  animation: pop 0.55s 0.82s cubic-bezier(0.13, 0.86, 0.26, 1.2) both;
-}
-.revealed h2 {
-  font-size: 1.65rem;
-  line-height: 1.25;
-}
-.revealed .tier {
-  font: 900 2rem/1.1 system-ui;
-  color: var(--shine);
-  letter-spacing: 0.13em;
-  text-shadow: 0 3px 8px #000;
-}
-.revealed .art {
-  box-shadow: 0 0 30px #fff3;
-  border-radius: 19%;
-  height: min(35vh, 184px);
-}
 .slot-link {
   background: linear-gradient(118deg, #381b72, #6938a5);
 }
@@ -589,9 +482,14 @@ html:has(.wallet) {
 .lobby,
 .reels {
   color: white;
-  background: radial-gradient(circle at 50% 5%, #4d4290, #0c1c39 83%);
+  background-color: #070f21;
   border-radius: 16px;
   overflow: hidden;
+}
+.lobby {
+  background-image: url("/lobby.webp");
+  background-position: center top;
+  background-size: cover;
 }
 .loading-line {
   height: 4px;
@@ -629,6 +527,7 @@ html:has(.wallet) {
   }
 }
 .reels {
+  background: #0e0a1c url("/slot.webp") center / 100% 100% no-repeat;
   display: flex;
   gap: 10px;
   justify-content: center;
@@ -655,36 +554,10 @@ html:has(.wallet) {
     transform: translateY(-45px) rotateX(110deg);
   }
 }
-@keyframes unseal {
-  0% {
-    transform: scale(0.6) rotate(-17deg);
-  }
-  30% {
-    transform: scale(1.05) rotate(8deg);
-  }
-  55% {
-    transform: rotate(-6deg);
-  }
-  78% {
-    transform: scale(0.95) rotateY(0);
-  }
-  100% {
-    transform: scale(1.24) rotateY(90deg);
-    visibility: hidden;
-  }
-}
 @keyframes pop {
   from {
     opacity: 0;
     transform: scale(0.45) translateY(25px);
-  }
-}
-@keyframes twirl {
-  from {
-    transform: rotate(-100deg);
-  }
-  to {
-    transform: rotate(28deg);
   }
 }
 .sparks {
@@ -709,22 +582,25 @@ html:has(.wallet) {
   }
 }
 .standings {
+  container-type: inline-size;
   margin: 14px auto 0;
 }
 .champions {
   position: relative;
-  background: radial-gradient(
-    ellipse at 50% 0%,
-    #483880 0%,
-    #18254b 58%,
-    #0a1631
-  );
+  background: #04091b url("/victory.webp") center 66% / cover no-repeat;
   text-align: center;
   color: white;
   border-radius: 20px;
   padding: 24px 14px;
   overflow: hidden;
   isolation: isolate;
+}
+/* Keep both crystal edges in narrow cards, including the admin preview. */
+@container (max-width: 520px) {
+  .champions {
+    background-size: 100% min(100%, 85cqi);
+    background-position: center bottom;
+  }
 }
 .champions svg {
   margin: auto;
@@ -735,7 +611,8 @@ html:has(.wallet) {
   color: #fff1bf;
   font-size: 1.45em;
   line-height: 1.35;
-  margin: 10px 0;
+  margin: 10px 13%;
+  overflow-wrap: anywhere;
 }
 .champions b {
   font-size: 1.5em;
