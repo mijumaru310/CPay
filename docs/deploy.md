@@ -9,6 +9,8 @@
 ## 2. 非公開で起動する（D3・D4）
 
 1. 検証プロジェクトで課金設定、予算通知、Cloud Run、Cloud Build、Artifact Registry、Firestore、Secret Manager の API を確認する。東京リージョンを候補とし、Firestore Native モードの既定 DB を用意する。専用 DB に限り [ルール](../firestore.rules) と [インデックス](../firestore.indexes.json) の差分を確認して適用する。アプリ配備だけでは反映されない。クライアントの直接アクセスは禁止する。
+   請求先の紐付けで `Cloud billing quota exceeded` が出たら [Google の請求先上限引き上げフォーム](https://support.google.com/code/contact/billing_quota_increase) で追加枠を申請する。別アプリの請求を解除しない。承認後は作成済みの同じプロジェクトを使い、請求の有効化と予算通知を個別に確認する。
+
 2. 実行用 cpay-runtime に対象 DB の roles/datastore.user、対象シークレットだけの roles/secretmanager.secretAccessor を付与する。Secret Manager で十分に長いランダムな管理パスワードを改行なしで登録する。鍵ファイルや .env をアップロードしない。配備者にはソース配備と実行アカウントの利用権限、ビルド用には Cloud Run のビルド権限を用意する。[ソース配備の権限](https://docs.cloud.google.com/run/docs/deploying-source-code) と [シークレット設定](https://docs.cloud.google.com/run/docs/configuring/services/secrets) を参照。
 3. 以下は承認後に新規の検証サービスに使う例。PROJECT_ID とシークレットの版番号を確認する。グローバルの既定プロジェクトは変更しない。Cloud Build で Dockerfile をビルドする。最初は最小0、最大2インスタンスを目安とし、負荷試験で調整する。[予算通知](https://docs.cloud.google.com/billing/docs/how-to/budgets)や台数設定だけで費用の上限は保証されない。
 
@@ -39,3 +41,8 @@ gcloud.cmd run services update-traffic cpay --project PROJECT_ID --region asia-n
 ```
 
 終了後は管理者ログアウト、一般アクセス停止、費用確認、合意した期日での試合・配下の参加者や履歴・セッションの削除を行う。ログや証跡に Cookie、鍵、パスワードを残さない。
+
+## 検証環境の記録（2026-12-16）
+
+- 対象は cpay-stg-261216-fb627f の asia-northeast1、サービス cpay。認証必須。初回リビジョン cpay-00001-4cj、切替試験後 cpay-00002-wq4。試験内容は [D3・D4](tasks.md) を参照。
+- 検証イメージは `asia-northeast1-docker.pkg.dev/cpay-stg-261216-fb627f/cloud-run-source-deploy/cpay@sha256:e7409d655deeb2d92c505b3ed548d3c7b3822e83b9304a8b5923114550dc5158`。本番候補にする前に Q2・Q3 を確認する。
