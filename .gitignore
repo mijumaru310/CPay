@@ -1,0 +1,10 @@
+.local/
+.next/
+node_modules/
+*.tsbuildinfo
+*.log
+.env*
+!.env.example
+.firebase/
+coverage/
+next-env.d.ts

@@ -1,0 +1,428 @@
+import { chromium } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import assert from "node:assert/strict";
+const dir = resolve(".local/emulators"),
+  base = "http://127.0.0.1:3192",
+  secret = randomUUID();
+const env = {
+  ...process.env,
+  TEMP: resolve(".local/tmp"),
+  TMP: resolve(".local/tmp"),
+  FIRESTORE_EMULATOR_HOST: "127.0.0.1:8197",
+  GCLOUD_PROJECT: "demo-cpay",
+  NEXT_TELEMETRY_DISABLED: "1",
+  CPAY_ADMIN_PASSWORD: secret,
+};
+const db = spawn(
+  resolve(dir, "jre/bin/java.exe"),
+  [
+    "-Duser.home=" + dir,
+    "-Djava.io.tmpdir=" + dir,
+    "-jar",
+    resolve(dir, "firestore.jar"),
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8197",
+    "--project_id",
+    "demo-cpay",
+    "--rules",
+    resolve("firestore.rules"),
+  ],
+  { env, cwd: dir, windowsHide: true, stdio: "ignore" },
+);
+const server = spawn(
+  process.execPath,
+  ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3192"],
+  { env, windowsHide: true, stdio: "inherit" },
+);
+let browser;
+const natural = process.argv.includes("--natural");
+const pages = [];
+async function ready(url) {
+  for (let i = 0; i < 90; i++) {
+    if (db.exitCode !== null || server.exitCode !== null)
+      throw Error("test server stopped");
+    try {
+      if ((await fetch(url)).ok) return;
+    } catch {}
+    await sleep(400);
+  }
+  throw Error("not ready");
+}
+async function page(width) {
+  const context = await browser.newContext({
+    viewport: { width, height: width < 500 ? 740 : 900 },
+  });
+  const p = await context.newPage();
+  pages.push(p);
+  p.setDefaultTimeout(16000);
+  p.on("dialog", (d) => d.accept());
+  p.on("pageerror", (e) => console.log("browser", e.message));
+  p.on("response", (r) => {
+    if (r.status() >= 400 && !r.url().includes("admin/games"))
+      console.log("http", r.url(), r.status());
+  });
+  return p;
+}
+const click = (p, name) =>
+  p
+    .getByRole("button", { name, exact: typeof name === "string" })
+    .first()
+    .click();
+const wait = (p, t) => p.getByText(t).first().waitFor();
+try {
+  await Promise.all([ready(base), ready("http://127.0.0.1:8197")]);
+  browser = await chromium.launch({ channel: "chrome", headless: true, env });
+  const admin = await page(1120),
+    a = await page(360),
+    b = await page(390);
+  await a.addInitScript(() => {
+    window.voicesPlayed = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer?.duration > 0.1) window.voicesPlayed++;
+      return start.apply(this, args);
+    };
+  });
+  await admin.goto(base + "/admin");
+  await admin.getByLabel("パスワード").fill(secret);
+  await click(admin, "ログイン");
+  if (natural) await admin.getByRole("spinbutton").fill("45");
+  await click(admin, "試合を作成");
+  const url = await admin.locator('a[href*="/g/"]').getAttribute("href");
+  assert.ok(url.startsWith(base + "/g/"));
+  const id = url.split("/").at(-1);
+  const projector = await admin.context().newPage();
+  await projector.goto(base + "/display/" + id);
+  await wait(projector, "参加受付中");
+  for (const [p, n] of [
+    [a, "あおい"],
+    [b, "れん"],
+  ]) {
+    await p.goto(url);
+    await p.getByLabel("ニックネーム").fill(n);
+    await click(p, "試合に参加する");
+    await wait(p, /参加完了/);
+  }
+  await wait(a, /PLAY TIPS/);
+  const icon = await a
+    .locator('link[rel="icon"][href*="icon"]')
+    .first()
+    .getAttribute("href");
+  assert.ok((await a.request.get(new URL(icon, base).href)).ok());
+  await click(a, "次へ");
+  await wait(a, /虚数を手に入れよう/);
+  await a.waitForTimeout(1200);
+  await a.screenshot({ path: ".local/lobby.png" });
+  await click(a, "自動再生");
+  await wait(a, /マイナスでも優勝/);
+  await click(admin, "ゲーム開始");
+  await wait(admin, "途中参加用QR");
+  await admin.locator('svg[aria-label="参加用QR"]').waitFor();
+  await wait(a, "利用可能残高");
+  await wait(b, "利用可能残高");
+  await wait(a, /通常分（範囲外）/);
+  assert.equal((await a.request.get(base + "/api/admin/games")).status(), 401);
+  await a.reload();
+  await wait(a, "利用可能残高");
+  assert.equal(
+    await a.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    true,
+  );
+  await a.waitForTimeout(1300);
+  await a.screenshot({ path: ".local/home.png" });
+  await click(a, "ガイド");
+  const sheet = a.getByRole("dialog", { name: "CPay ガイド" });
+  await sheet.getByText("原点から一番遠くへ").waitFor();
+  await a.waitForTimeout(450);
+  await a.screenshot({ path: ".local/guide.png" });
+  await click(a, "カード図鑑");
+  await wait(a, /全25種中 25件/);
+  await a.getByLabel("カードを検索").fill("swap");
+  await sheet.locator("summary").filter({ hasText: "SWAP" }).first().click();
+  await click(a, /このカードを試す/);
+  await sheet.locator("select").nth(1).selectOption("vertical");
+  await sheet.getByText("1500i円", { exact: true }).waitFor();
+  await sheet.getByText("0円", { exact: true }).waitFor();
+  assert.equal(
+    await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    true,
+  );
+  await a.screenshot({ path: ".local/trial.png" });
+  await a.keyboard.press("Escape");
+  await sheet.waitFor({ state: "hidden" });
+  assert.equal(
+    (await (await a.request.get(base + "/api/games/" + id + "/state")).json())
+      .me.balance.re,
+    100000,
+  );
+  console.log("PASS: guide, 25-card search, preview order, no charge");
+  await a.setViewportSize({ width: 360, height: 640 });
+  const payButton = await a
+    .getByRole("button", { name: /支払う/ })
+    .boundingBox();
+  assert.ok(payButton.y + payButton.height < 580);
+  await click(a, "決済音");
+  assert.equal(await a.locator(".sound").getAttribute("aria-pressed"), "false");
+  await click(a, "決済音");
+  await a.waitForFunction(() => window.voicesPlayed === 1);
+  await click(a, /ショップ/);
+  await click(a, "180円で購入");
+  await wait(a, /購入　REAL BONUS/);
+  await a.waitForFunction(() => window.voicesPlayed === 2);
+  await click(a, "カード");
+  await wait(a, "×2");
+  await click(a, /REAL BONUS/);
+  await a.getByLabel("並べ替え").selectOption({ label: "新しい順" });
+  await a.getByRole("button", { name: "使用する", exact: true }).press("Enter");
+  await wait(a, /使用　REAL BONUS/);
+  await click(a, "ホーム");
+  await click(a, /ガチャ/);
+  await a.route(
+    "**/draw",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await click(a, "1枚引く");
+  await wait(a, /通信結果を確認中/);
+  await a.reload();
+  await wait(a, /ガチャ　/);
+  await a.getByRole("button", { name: "もう一回引く" }).waitFor();
+  await a.waitForTimeout(1450);
+  await a.screenshot({ path: ".local/reveal.png" });
+  await click(a, "閉じる");
+  const afterDraw = await (
+    await a.request.get(base + "/api/games/" + id + "/state")
+  ).json();
+  assert.equal(afterDraw.me.draws, 1);
+  assert.equal(afterDraw.me.balance.re, 102000);
+  await click(a, "ホーム");
+  await click(a, /受け取る.*カードを売る/);
+  await click(a, /REAL BONUS/);
+  await click(a, /売る・QRを作る/);
+  const code = await a
+    .locator("strong")
+    .filter({ hasText: /^[0-9A-F]{12}$/ })
+    .innerText();
+  if (natural) {
+    const pixels = await a
+      .locator("svg[width='218']")
+      .first()
+      .evaluate(async (svg) => {
+        const img = new Image();
+        img.src =
+          "data:image/svg+xml;charset=utf-8," +
+          encodeURIComponent(new XMLSerializer().serializeToString(svg));
+        await img.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 480;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, 480, 480);
+        return canvas.toDataURL();
+      });
+    await b.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 480;
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      setInterval(() => canvas.getContext("2d").drawImage(img, 0, 0), 100);
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        value: async () => canvas.captureStream(10),
+      });
+    }, pixels);
+  }
+  await click(b, /支払う.*QRを読む/);
+  if (!natural) {
+    await b.getByLabel("コード", { exact: true }).fill(code);
+    await click(b, "確認");
+  }
+  await click(b, "160円を支払う");
+  await wait(b, /から購入/);
+  await wait(a, /に販売/);
+  await click(a, "ホーム");
+  await click(a, /市場ボーナスを受け取る/);
+  await wait(a, "受け取り済み");
+  await click(b, "その他");
+  await click(b, "自己破産の確認へ");
+  await click(b, "自己破産を確定");
+  await wait(b, /自己破産　.*[/]/);
+  if (natural) await a.getByText(/順位の発表/).waitFor({ timeout: 55000 });
+  else await click(admin, "強制終了");
+  await wait(a, /順位の発表/);
+  await wait(b, /順位の発表/);
+  const hidden = await (
+    await a.request.get(base + "/api/games/" + id + "/state")
+  ).json();
+  assert.equal(hidden.room.published, null);
+  assert.ok(!hidden.players);
+  await wait(projector, "発表待ち");
+  assert.ok(!(await projector.locator("body").innerText()).includes("あおい"));
+  await click(admin, "結果を公開");
+  await wait(projector, /優勝/);
+  await projector.screenshot({ path: ".local/results.png" });
+  await wait(a, /あなたは 1 位/);
+  await wait(b, /あなたは 2 位/);
+  console.log(
+    "PASS: mobile wallets, admin, sale, draw, bonus, reset, private results, publish",
+  );
+  await click(admin, "新しい試合でやり直す");
+  await wait(a, /参加完了/);
+  await wait(b, /参加完了/);
+  assert.notEqual(a.url(), url);
+  console.log("PASS: automatic restart");
+  await click(admin, "ゲーム開始");
+  await wait(a, "利用可能残高");
+  await wait(b, "利用可能残高");
+  await click(a, "友達");
+  await click(a, "友達QRを見せる");
+  const friend = await a
+    .locator("strong")
+    .filter({ hasText: /^[0-9A-F]{12}$/ })
+    .innerText();
+  await click(b, "友達");
+  await b.getByLabel("コード", { exact: true }).fill(friend);
+  await click(b, "確認");
+  await click(b, "友達申請を送る");
+  await click(a, "承認");
+  await wait(a, /友達になりました/);
+  await wait(b, /友達になりました/);
+  console.log("PASS: friend campaign");
+  const answer = async (p) => {
+    for (let i = 0; i < 3; i++)
+      await p.locator(".box fieldset").nth(i).locator("button").first().click();
+  };
+  await click(a, "ホーム");
+  await click(a, /コードバトル/);
+  if (await a.getByRole("button", { name: "通知を閉じる" }).isVisible())
+    await click(a, "通知を閉じる");
+  await click(a, "無料で練習する");
+  await answer(a);
+  await click(a, "答えを見る");
+  await wait(a, /練習結果/);
+  const restartedId = new URL(a.url()).pathname.split("/").at(-1);
+  assert.notEqual(restartedId, id);
+  const practiceState = await (
+    await a.request.get(base + "/api/games/" + restartedId + "/state")
+  ).json();
+  assert.equal(practiceState.me.balance.re, 100000);
+  assert.equal(practiceState.me.battles ?? 0, 0);
+  await click(a, "勝負に戻る");
+  await click(a, "問題を見る");
+  await answer(a);
+  await a.screenshot({ path: ".local/battle.png", fullPage: true });
+  await click(a, /を賭けて回答を確定/);
+  await wait(a, /CPU.*問正解/);
+  await a.getByLabel("対戦相手").selectOption({ index: 1 });
+  await click(a, "問題を見る");
+  await answer(a);
+  await click(a, /で友達を招待/);
+  await wait(a, /の回答待ち/);
+  await click(b, "ホーム");
+  await click(b, /コードバトル/);
+  await wait(b, /からの招待/);
+  await answer(b);
+  await click(b, /を賭けて回答を確定/);
+  await wait(b, /あなた.*問正解/);
+  await wait(a, /あなた.*問正解/);
+  console.log("PASS: practice, CPU and friend battle");
+  await a.emulateMedia({ reducedMotion: "reduce" });
+  await click(a, "カード");
+  await a.getByLabel("並べ替え").selectOption({ label: "名前順" });
+  assert.ok((await a.locator(".skill-row .art").count()) >= 2);
+  await a.screenshot({ path: ".local/cards.png" });
+  await click(a, /Nカードを2枚合成/);
+  for (let i = 0; i < 2; i++) await a.locator(".skill-row").nth(i).click();
+  await click(a, "2枚を消費して合成");
+  await a.locator("dialog.R").waitFor();
+  assert.equal(await a.locator(".pack").isVisible(), false);
+  await click(a, "閉じる");
+  console.log("PASS: sorting, art, fusion, reduced motion");
+  if (!natural) {
+    const guest = await page(360);
+    await guest.goto(a.url());
+    await wait(guest, /途中参加できます/);
+    await guest.getByLabel("ニックネーム").fill("途中参加");
+    await click(guest, "試合に参加する");
+    await click(guest, /ビットスロット/);
+    await click(guest, "無料で回す");
+    await wait(guest, /を賭ける ・ 残り10回/);
+    await wait(guest, /当選率 50%/);
+    await guest.locator(".notice").waitFor({ state: "hidden", timeout: 7500 });
+    await guest.screenshot({ path: ".local/slot.png" });
+    await click(guest, "ホーム");
+    await wait(guest, /角度一致/);
+    await click(guest, /ガチャ/);
+    await click(guest, "1枚引く");
+    for (let n = 9; n >= 0; n--) {
+      await guest
+        .locator("dialog")
+        .getByText(new RegExp("残り" + n + "回"))
+        .waitFor();
+      if (n) await click(guest, "もう一回引く");
+    }
+    await wait(guest, /上限に達しました/);
+    assert.ok(
+      await guest.getByRole("button", { name: "もう一回引く" }).isDisabled(),
+    );
+    await click(guest, "閉じる");
+    const endState = await (
+      await guest.request.get(base + "/api/games/" + restartedId + "/state")
+    ).json();
+    assert.equal(endState.me.draws, 10);
+    assert.equal(endState.me.balance.re, 0);
+    console.log("PASS: late join, slot, notice, market, 10 consecutive draws");
+    await click(b, "ホーム");
+    await click(b, /ビットスロット/);
+    await click(b, "無料で回す");
+    await wait(b, /初回無料の結果/);
+    const freeState = await (
+      await b.request.get(base + "/api/games/" + restartedId + "/state")
+    ).json();
+    const count = freeState.me.balance.im / 10000;
+    assert.ok([6, 8].includes(count));
+    await click(b, "ホーム");
+    await click(b, /ガチャ/);
+    await click(b, /100i円/);
+    await click(b, "1枚引く");
+    for (let n = 1; n <= count; n++) {
+      await b
+        .locator("dialog")
+        .getByText(new RegExp("残り" + (10 - n) + "回"))
+        .waitFor();
+      if (n < count) await click(b, "もう一回引く");
+    }
+    await wait(b, /虚部の残高が不足/);
+    assert.ok(
+      await b.getByRole("button", { name: "もう一回引く" }).isDisabled(),
+    );
+    console.log(
+      "PASS: repeat draws on imaginary axis stop before the cap when funds run out",
+    );
+  }
+} catch (e) {
+  for (const p of pages)
+    console.log(
+      (
+        await p
+          .locator("body")
+          .innerText()
+          .catch(() => "")
+      )
+        .replace(/[A-F0-9]{12}/g, "[code]")
+        .slice(0, 500),
+    );
+  throw e;
+} finally {
+  await browser?.close();
+  server.kill();
+  db.kill();
+}

@@ -1,0 +1,423 @@
+"use client";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { Button } from "@/components/ui/button";
+import Results from "@/components/results";
+import Plane from "@/components/plane";
+import { request, RequestError, message, jst, roomPath } from "@/lib/client";
+import { type Room, type View, clock, remaining } from "@/lib/game/model";
+import { format, magnitude, rank } from "@/lib/complex";
+import { game } from "@/config/game";
+
+type Summary = Pick<
+  Room,
+  "id" | "created" | "status" | "start" | "end" | "count" | "next"
+> & { published: boolean };
+export default function Admin() {
+  const [auth, login] = useState(false),
+    [list, setList] = useState<Summary[]>([]),
+    [id, select] = useState("");
+  const [password, secret] = useState(""),
+    [duration, seconds] = useState(game.seconds);
+  const [error, show] = useState(""),
+    [busy, lock] = useState(false),
+    [data, update] = useState<View>();
+  const [from, start] = useState(0),
+    [to, end] = useState<number>();
+  const seq = useRef(0);
+  const refresh = useCallback(async () => {
+    const n = ++seq.current;
+    try {
+      const all = await request<Summary[]>("admin/games");
+      if (seq.current !== n) return;
+      login(true);
+      setList(all);
+      if (!id) {
+        const recent = all.find((x) => !x.next && x.status === "FINISHED");
+        if (recent) select(recent.id);
+        return;
+      }
+      const info = all.find((g) => g.id === id);
+      if (!info) return;
+      const filter =
+        info.status === "FINISHED"
+          ? "?from=" +
+            (info.start + from * 1000) +
+            "&to=" +
+            (to === undefined ? info.end : info.start + to * 1000)
+          : "";
+      const result = await request<View>(
+        "admin/games/" + id + "/monitor" + filter,
+      );
+      if (seq.current === n) update(result);
+    } catch (e) {
+      if (e instanceof RequestError && e.status === 401) {
+        login(false);
+        update(undefined);
+        setList([]);
+      } else show(message(e));
+    }
+  }, [id, from, to]);
+  useEffect(() => {
+    let active = true,
+      handle: number;
+    const run = async () => {
+      await refresh();
+      if (active && auth) handle = window.setTimeout(run, 2500);
+    };
+    void run();
+    return () => {
+      active = false;
+      clearTimeout(handle);
+    };
+  }, [refresh, auth]);
+  function choose(next: string) {
+    select(next);
+    start(0);
+    end(undefined);
+    update(undefined);
+    show("");
+  }
+  async function act(kind: string, params: object = {}) {
+    lock(true);
+    show("");
+    const path =
+      kind === "login" || kind === "logout"
+        ? kind
+        : kind === "create"
+          ? "games"
+          : "games/" + id + "/" + kind;
+    const body = { ...params, opId: crypto.randomUUID() };
+    try {
+      const post = () => request<{ id?: string }>("admin/" + path, body);
+      const result = await post().catch((e) => {
+        if (kind !== "login" && !(e instanceof RequestError)) return post();
+        throw e;
+      });
+      if (kind === "logout") {
+        login(false);
+        choose("");
+        setList([]);
+        return;
+      }
+      if (kind === "login") {
+        login(true);
+        secret("");
+      }
+      if (result.id && result.id !== id) choose(result.id);
+      else await refresh();
+    } catch (e) {
+      show(message(e));
+    } finally {
+      lock(false);
+    }
+  }
+  const r = data?.room,
+    preview = data?.preview,
+    people = data?.players ?? [];
+  const url = id ? location.origin + roomPath(id) : "";
+  const length = r ? (r.end - r.start) / 1000 : 0;
+  const valid =
+    r &&
+    from >= 0 &&
+    from < (to ?? length) &&
+    (to ?? length) <= length &&
+    Number.isInteger(from) &&
+    Number.isInteger(to ?? 0);
+  const ready =
+    valid &&
+    preview &&
+    preview.from === r.start + 1000 * from &&
+    preview.to === (to === undefined ? r.end : r.start + to * 1000);
+  return (
+    <main className="mx-auto max-w-6xl p-4 pb-12">
+      <header className="flex items-center justify-between my-5">
+        <h1>
+          <span className="text-primary">ℂ Pay</span>　ゲーム管理
+        </h1>
+        {auth && (
+          <Button variant="outline" onClick={() => act("logout")}>
+            ログアウト
+          </Button>
+        )}
+      </header>
+      {error && (
+        <p role="alert" className="notice" onClick={() => show("")}>
+          {error}
+        </p>
+      )}
+      <fieldset disabled={busy}>
+        {!auth ? (
+          <form
+            className="box max-w-sm mx-auto"
+            onSubmit={(e) => {
+              e.preventDefault();
+              act("login", { password });
+            }}
+          >
+            <h2>管理者ログイン</h2>
+            <input
+              className="w-full"
+              type="password"
+              required
+              autoComplete="current-password"
+              aria-label="パスワード"
+              value={password}
+              onChange={(e) => secret(e.target.value)}
+            />
+            <Button>ログイン</Button>
+          </form>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-[300px_1fr] items-start">
+            <aside>
+              <form
+                className="box"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  act("create", { seconds: duration });
+                }}
+              >
+                <h2>新しい試合</h2>
+                <label>
+                  制限時間　
+                  <input
+                    type="number"
+                    min="1"
+                    className="w-24"
+                    value={duration}
+                    onChange={(e) => seconds(+e.target.value)}
+                  />{" "}
+                  秒
+                </label>
+                <Button>試合を作成</Button>
+              </form>
+              <section className="box">
+                <h2>試合を選択</h2>
+                {list.map((g) => (
+                  <button
+                    key={g.id}
+                    className={
+                      "cursor-pointer text-left rounded-xl p-3 block w-full " +
+                      (g.id === id ? "bg-red-50 text-primary" : "bg-slate-50")
+                    }
+                    onClick={() => choose(g.id)}
+                  >
+                    <b>
+                      {g.next
+                        ? "中断・再試合あり"
+                        : g.published
+                          ? "発表済み"
+                          : g.status === "WAITING"
+                            ? "待機中"
+                            : g.status === "RUNNING"
+                              ? "開催中"
+                              : "終了"}{" "}
+                      ・ {g.count}人
+                    </b>
+                    <small className="block">
+                      {jst(g.start || g.created)}
+                      {g.end ? " 〜 " + jst(g.end) : ""}
+                    </small>
+                    <small>{g.id}</small>
+                  </button>
+                ))}
+              </section>
+            </aside>
+            <div className="min-w-0">
+              {r && data ? (
+                <>
+                  <section className="box">
+                    <div className="flex flex-wrap items-center justify-between">
+                      <h2>
+                        {r.count}人 ・{" "}
+                        {r.status === "WAITING"
+                          ? "待機中"
+                          : r.status === "RUNNING"
+                            ? clock(remaining(r, data.now))
+                            : "試合終了"}
+                      </h2>
+                      <a
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-primary font-bold"
+                        href={"/display/" + id}
+                      >
+                        投影画面を開く ↗
+                      </a>
+                    </div>
+                    {r.status !== "FINISHED" && (
+                      <>
+                        <h3>
+                          {r.status === "WAITING" ? "参加用QR" : "途中参加用QR"}
+                        </h3>
+                        <QRCodeSVG
+                          aria-label="参加用QR"
+                          size={220}
+                          marginSize={4}
+                          value={url}
+                        />
+                        {["localhost", "127.0.0.1"].includes(
+                          location.hostname,
+                        ) && (
+                          <small className="block">
+                            このPC専用のURLです。別の端末からは参加できません。
+                          </small>
+                        )}
+                        <a href={url} className="block break-all text-blue-700">
+                          {url}
+                        </a>
+                        {r.status === "WAITING" && (
+                          <Button onClick={() => act("start")}>
+                            ゲーム開始
+                          </Button>
+                        )}
+                      </>
+                    )}
+                    {r.status === "RUNNING" && (
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          confirm("現在の残高で試合を終了しますか？") &&
+                          act("finish")
+                        }
+                      >
+                        強制終了
+                      </Button>
+                    )}
+                    {r.status !== "WAITING" && !r.next && (
+                      <Button
+                        variant="outline"
+                        onClick={() =>
+                          confirm(
+                            r.count +
+                              "人の名前だけを引き継ぎ、全資産・友達・回数を初期化して別の試合を作りますか？",
+                          ) && act("restart")
+                        }
+                      >
+                        新しい試合でやり直す
+                      </Button>
+                    )}
+                    {r.next && (
+                      <Button onClick={() => choose(r.next)}>
+                        再試合に移動
+                      </Button>
+                    )}
+                  </section>
+                  {r.status === "FINISHED" && (
+                    <section className="box">
+                      <h2>結果発表</h2>
+                      {r.published ? (
+                        <Results result={r.published} />
+                      ) : (
+                        <>
+                          <p>
+                            {jst(r.start)}{" "}
+                            からの経過秒数で指定します。順位は終了時点の残高、取引・交流は区間内で集計します。
+                          </p>
+                          <div className="flex gap-2 items-center flex-wrap">
+                            開始
+                            <input
+                              aria-label="開始秒"
+                              type="number"
+                              className="w-24"
+                              min={0}
+                              value={from}
+                              onChange={(e) => {
+                                start(+e.target.value);
+                                show("");
+                              }}
+                            />
+                            終了
+                            <input
+                              aria-label="終了秒"
+                              type="number"
+                              className="w-24"
+                              min={1}
+                              value={to ?? ""}
+                              placeholder={String(length)}
+                              onChange={(e) => {
+                                end(
+                                  e.target.value === ""
+                                    ? undefined
+                                    : +e.target.value,
+                                );
+                                show("");
+                              }}
+                            />
+                            <Button
+                              variant="outline"
+                              onClick={() => {
+                                start(0);
+                                end(undefined);
+                                show("");
+                              }}
+                            >
+                              全時間
+                            </Button>
+                          </div>
+                          {ready ? (
+                            <>
+                              <Results result={preview} />
+                              <Button
+                                onClick={() =>
+                                  confirm(
+                                    "この集計を全員に公開しますか？ 公開後の変更はできません。",
+                                  ) &&
+                                  act("publish", {
+                                    from: preview.from,
+                                    to: preview.to,
+                                  })
+                                }
+                              >
+                                結果を公開
+                              </Button>
+                            </>
+                          ) : (
+                            <p>
+                              {valid ? "集計中…" : "区間を確認してください"}
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </section>
+                  )}
+                  <section className="box">
+                    <h2>
+                      参加者 ・ 取引{" "}
+                      {people.reduce((n, p) => n + p.trades, 0) / 2}件
+                    </h2>
+                    <Plane points={people.map((p) => p.balance)} />
+                    {rank(people).map((p) => (
+                      <div
+                        key={p.id}
+                        className="border-t border-slate-100 pt-3"
+                      >
+                        <b>
+                          {p.rank}位　{p.name}　{format(p.balance)} ・{" "}
+                          {magnitude(p.balance).toFixed(2)}点
+                        </b>
+                        <p>
+                          ガチャ {p.draws}回 ・ 売買 {p.trades}回 ・ 破産{" "}
+                          {p.resets}回
+                        </p>
+                        <small>
+                          {p.cards
+                            .map((x) => r.config.skills[x.skill].name)
+                            .join(" / ")}
+                        </small>
+                      </div>
+                    ))}
+                  </section>
+                </>
+              ) : (
+                <section className="box">
+                  左の一覧から試合を選んでください。
+                </section>
+              )}
+            </div>
+          </div>
+        )}
+      </fieldset>
+    </main>
+  );
+}

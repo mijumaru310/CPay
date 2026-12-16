@@ -1,0 +1,137 @@
+import { type Config } from "../../config/game";
+import { type Skill } from "../../config/skills";
+import { type Balance, rank } from "../complex";
+export type Card = { id: string; skill: Skill; code?: string };
+export type Entry = {
+  at: number;
+  before: Balance;
+  after: Balance;
+  text: string;
+  peer?: string;
+  marketHit?: boolean;
+  gamble?: boolean;
+};
+export type Prompt = { lang?: string; code: string; choices: string[] };
+export type Quiz = { id: string; questions: Prompt[] };
+export type Challenge = {
+  id: string;
+  sender: string;
+  receiver: string;
+  axis: "re" | "im";
+  stake: number;
+  until: number;
+  quiz: Quiz;
+};
+export type DuelResult = {
+  id: string;
+  score: number;
+  opponent: number;
+  name: string;
+  delta: Balance;
+  review: {
+    lang?: string;
+    code: string;
+    answer: string;
+    selected: string;
+    why: string;
+  }[];
+};
+export type Player = {
+  joinedAt?: number;
+  spins?: number;
+  lastSpin?: { bits: string; delta: number };
+  battles?: number;
+  fusions?: number;
+  challenge?: Challenge | null;
+  lastBattle?: DuelResult;
+  id: string;
+  name: string;
+  balance: Balance;
+  cards: Card[];
+  shop: Skill[];
+  bought: Partial<Record<Skill, number>>;
+  draws: number;
+  trades: number;
+  claims: number[];
+  rescues: number;
+  resets: number;
+  rev: number;
+  history: Entry[];
+  friends: Record<string, { name: string; traded: boolean }>;
+  invite: string;
+  request: string;
+  requestName: string;
+  applied: string;
+};
+export type Standing = {
+  name: string;
+  balance: Balance;
+  rank: number;
+  contacts: number;
+  marketHits?: number;
+  gambleCount?: number;
+};
+export type Result = {
+  from: number;
+  to: number;
+  sales: number;
+  rows: Standing[];
+};
+export type Room = {
+  id: string;
+  status: "WAITING" | "RUNNING" | "FINISHED";
+  count: number;
+  created: number;
+  start: number;
+  end: number;
+  seconds: number;
+  next: string;
+  config: Config;
+  published: Result | null;
+};
+export type View = {
+  room: Room;
+  now: number;
+  me?: Player;
+  quiz?: Quiz;
+  players?: Player[];
+  preview?: Result;
+};
+export function standings(
+  room: Room,
+  players: Player[],
+  from: number,
+  to: number,
+): Result {
+  if (
+    !Number.isSafeInteger(from) ||
+    !Number.isSafeInteger(to) ||
+    from < room.start ||
+    to > room.end ||
+    from >= to
+  )
+    throw Error("集計区間を確認してください");
+  let sales = 0;
+  const rows = players
+    .filter((p) => p.joinedAt === undefined || p.joinedAt < to)
+    .map((p) => {
+      const history = p.history.filter((e) => e.at < to);
+      const inRange = history.filter((e) => e.at >= from);
+      const trades = inRange.filter((e) => e.peer);
+      sales += trades.length;
+      return {
+        name: p.name,
+        balance: history[0]?.after ?? room.config.initial,
+        contacts: new Set(trades.map((e) => e.peer)).size,
+        marketHits: inRange.filter((e) => e.marketHit).length,
+        gambleCount: inRange.filter((e) => e.gamble).length,
+      };
+    });
+  return { from, to, sales: sales / 2, rows: rank(rows) };
+}
+export function remaining(room: Room, now: number) {
+  return Math.max(0, Math.ceil((room.end - now) / 1000));
+}
+export function clock(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
