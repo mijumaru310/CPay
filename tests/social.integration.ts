@@ -20,6 +20,10 @@ export async function social() {
   const act = (pid: string, kind: string, b: Partial<Input> = {}) =>
     action(id, pid, kind, { ...op(), ...b });
   const get = async (pid: string) => (await state(id, pid)).me!;
+  await roomRef(id).update({
+    "config.arcade": null,
+    "config.version": "0.7.0",
+  });
   await manage(id, "start", op());
   await assert.rejects(act(a, "signal", { opponent: b }));
   await assert.rejects(act(a, "wish", { skillId: "__proto__" }));

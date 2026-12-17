@@ -308,6 +308,7 @@ try {
   await click(a, "カード");
   await wait(a, "×2");
   await click(a, /REAL BONUS/);
+  await a.locator(".outlook svg:has(polyline)").first().waitFor();
   await a.getByLabel("並べ替え").selectOption({ label: "新しい順" });
   await a.getByRole("button", { name: "使用する", exact: true }).press("Enter");
   await wait(a, /使用　REAL BONUS/);
@@ -327,6 +328,7 @@ try {
   await wait(a, /ガチャ　/);
   await a.getByRole("button", { name: "もう一回引く" }).waitFor();
   await a.waitForTimeout(1450);
+  await a.locator("dialog.reveal").getByText(/残高/).first().waitFor();
   await a.screenshot({ path: ".local/reveal.png" });
   await click(a, "閉じる");
   const afterDraw = await (
@@ -375,11 +377,14 @@ try {
   await wait(b, /購入するカードのQRコード/);
   if (!natural) {
     await b.getByLabel("コード", { exact: true }).fill(code);
-    await click(b, "確認");
+    await click(b, "実行");
   }
-  await click(b, "160円を支払う");
-  await wait(b, /から購入/);
-  await wait(a, /に販売/);
+
+  await wait(b, /あおいさんから .*を受け取りました/);
+  await wait(a, /れんさんに .*を販売しました/);
+  await click(a, "履歴");
+  await a.getByLabel("履歴をたどる").fill("1");
+  await a.locator("svg:has(polyline)").first().waitFor();
   await click(a, "ホーム");
   await click(a, /市場ボーナスを受け取る/);
   await wait(a, "受け取り済み");
@@ -387,6 +392,7 @@ try {
   await click(b, "自己破産の確認へ");
   await click(b, "自己破産を確定");
   await wait(b, /自己破産　.*[/]/);
+  if (!natural) await wait(projector, /れんさんが自己破産しました/);
   if (natural) await a.getByText(/順位の発表/).waitFor({ timeout: 55000 });
   else await click(admin, "強制終了");
   await wait(a, /順位の発表/);
@@ -400,6 +406,9 @@ try {
   assert.ok(!(await projector.locator("body").innerText()).includes("あおい"));
   await click(admin, "結果を公開");
   await wait(projector, /優勝/);
+  await wait(a, "残高の軌跡");
+  await wait(projector, /たくさん移動したで賞/);
+  await wait(projector, /一発逆転賞/);
   await checkBackground(projector, ".champions", "/victory.webp");
   await projector.screenshot({ path: ".local/results.png" });
   await wait(a, /あなたは 1 位/);
@@ -420,36 +429,6 @@ try {
   await wait(a, "利用可能残高");
   await wait(b, "利用可能残高");
   await click(a, /コードバトル/);
-  await click(a, "友達と対戦");
-  await wait(a, /同じ試合での友達登録が必要/);
-  assert.equal(await a.getByRole("button", { name: /問題を見る/ }).count(), 0);
-  await click(a, "友達QRで登録する");
-  await click(a, "友達QRを見せる");
-  const friend = await a
-    .locator("strong")
-    .filter({ hasText: /^[0-9A-F]{12}$/ })
-    .innerText();
-  await click(b, "友達");
-  await b.getByLabel("コード", { exact: true }).fill(friend);
-  await click(b, "確認");
-  await click(b, "友達申請を送る");
-  await click(a, "承認");
-  await wait(a, /友達になりました/);
-  await wait(b, /友達になりました/);
-  await click(b, "友達");
-  console.log("PASS: friend campaign");
-  await click(a, "コードバトルで対戦");
-  await wait(a, "対戦相手を選ぶ");
-  assert.equal(
-    await a
-      .getByRole("button", { name: "友達と対戦" })
-      .getAttribute("aria-pressed"),
-    "true",
-  );
-  await click(a, /れん.*選ぶ/);
-  await wait(a, "れんさんと対戦");
-  await click(a, "CPU戦");
-  await wait(a, "問題を見る");
   const answer = async (p) => {
     for (let i = 0; i < 3; i++)
       await p.locator(".box fieldset").nth(i).locator("button").first().click();
@@ -475,23 +454,29 @@ try {
   await a.screenshot({ path: ".local/battle.png", fullPage: true });
   await click(a, /を賭けて回答を確定/);
   await wait(a, /CPU.*問正解/);
-  await click(a, "友達と対戦");
-  await click(a, /れん.*選ぶ/);
-  await wait(a, "れんさんと対戦");
-  await click(a, "友達");
-  await click(a, "れんさんとコードバトル");
-  await wait(a, "れんさんと対戦");
-  await a.screenshot({ path: ".local/duel-select.png", fullPage: true });
-  await click(a, "友達戦の問題を見る");
-  await answer(a);
-  await click(a, /でれんさんを招待する/);
-  await wait(a, /の回答待ち/);
-  await click(b, /あおいさんから対戦の招待.*回答する/);
-  await wait(b, /からの招待/);
-  await answer(b);
-  await click(b, /を賭けて回答を確定/);
-  await wait(b, /あなた.*問正解/);
-  await wait(a, /あなた.*問正解/);
+
+  await click(a, "QR対戦");
+  await click(a, /で対戦QRを作る/);
+  const getCode = async (p) =>
+    p
+      .locator("strong")
+      .filter({ hasText: /^[0-9A-F]{12}$/ })
+      .innerText();
+  const scanCode = async (p, code) => {
+    await p.getByLabel("コード", { exact: true }).fill(code);
+    await click(p, "実行");
+  };
+  await click(b, /支払う.*QRを読む/);
+  await scanCode(b, await getCode(a));
+  await Promise.all(
+    [a, b].map(async (p) => {
+      await wait(p, /さんと対戦中/);
+      await answer(p);
+      await click(p, "回答を確定する");
+      await wait(p, /あなた.*問正解/);
+      await click(p, "ホームへ戻る");
+    }),
+  );
   const outcomes = await Promise.all(
     [a, b].map(
       async (page) =>
@@ -514,7 +499,7 @@ try {
     ["れん", "あおい"],
   );
   console.log(
-    "PASS: no friends, friend selection, direct invite, accept from friends, paired results",
+    "PASS: QR duel via payment scanner, simultaneous responses and results",
   );
   await a.emulateMedia({ reducedMotion: "reduce" });
   await click(a, "カード");
@@ -608,12 +593,11 @@ try {
     );
     await click(b, "閉じる");
     await click(b, "ℂ Pay ホームへ戻る");
-    await click(b, /友達と遊ぶ/);
-    await click(a, "友達");
-    await click(a, "追加");
-    await b.locator(".friend-profile .wish").waitFor();
-    await click(a, "合図を送る");
-    await click(b, "合図に応える");
+    await click(a, "ギフト");
+    await click(a, "ギフトQRを見せる");
+    await click(b, "ギフト");
+    await click(b, "相手のQRを読む");
+    await scanCode(b, await getCode(a));
     for (const p of [a, b]) {
       await p.locator("dialog.mail[open]").waitFor();
       await click(p, "封を開ける");
@@ -623,18 +607,30 @@ try {
         path: p === b ? ".local/letter.png" : ".local/letter-reduced.png",
       });
       await click(p, "閉じる");
-      await wait(p, /✓ 協力成功/);
     }
-    await b
-      .locator(".wish")
-      .getByRole("button", { name: "売る", exact: true })
-      .first()
-      .click();
-    await wait(b, /売る・QRを作る/);
     await click(a, "届いた手紙を見る");
     await click(a, "手紙を開く");
     await click(a, "閉じる");
-    console.log("PASS: shared wish, two-player sync, letter and replay");
+    console.log("PASS: instant gift, letter and replay");
+    await click(b, "カード");
+    await b.locator(".skill-row").first().click();
+    await wait(b, /マーケット手数料 20%/);
+    await click(b, "マーケットに出品");
+    await click(a, "ホーム");
+    await click(a, /ショップ/);
+    await wait(a, /れんさんの出品/);
+    await click(a, /で即購入/);
+    await wait(a, /れんさんから .*を受け取りました/);
+    await click(a, "ホーム");
+    await click(a, /みんなのルーレット/);
+    const re = a.getByLabel("1の実部", { exact: true });
+    await re.waitFor({ timeout: 22000 });
+    await re.fill("5");
+    await a.getByLabel("iの虚部", { exact: true }).fill("10");
+    await click(a, /円を賭ける/);
+    await wait(a, /あおいさん.*5円/);
+    await a.screenshot({ path: ".local/wheel.png", fullPage: true });
+    console.log("PASS market and wheel UI");
   }
 } catch (e) {
   for (const p of pages)

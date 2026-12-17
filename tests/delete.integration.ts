@@ -36,7 +36,7 @@ export async function deletion() {
   await manage(id, "start", op());
   await assert.rejects(deleteRoom(id, await auth(id)), /開催中/);
   await action(id, pid, "claim", { ...op(), index: 0 });
-  await action(id, pid, "invite", op());
+  await action(id, pid, "gift", op());
   await ref
     .collection("extra")
     .doc("test")

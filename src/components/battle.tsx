@@ -39,7 +39,7 @@ function bringReportIntoView(node: HTMLElement | null) {
   )
     node.scrollIntoView({ block: "start" });
 }
-function Report({ r }: { r: DuelResult }) {
+export function Report({ r }: { r: DuelResult }) {
   const win = r.score > r.opponent,
     tie = r.score === r.opponent;
   return (
@@ -79,7 +79,7 @@ function Report({ r }: { r: DuelResult }) {
     </section>
   );
 }
-function Questions({
+export function Questions({
   quiz,
   label,
   finish,
@@ -129,10 +129,14 @@ export default function Battle({
   send,
   initialOpponent,
   register,
+  qr,
+  scan,
   previous,
 }: {
   initialOpponent: string | null;
   previous?: string;
+  qr?: React.ReactNode;
+  scan?: () => void;
   register: () => void;
   view: View;
   now: number;
@@ -154,6 +158,7 @@ export default function Battle({
   const [hidden, hide] = useState(
     initialOpponent === "" ? undefined : previous,
   );
+  const arcade = view.room.config.arcade;
   const versus = to !== "";
   const opponent = to ? p.friends[to]?.name : undefined;
   if (mode === "practice")
@@ -323,10 +328,21 @@ export default function Battle({
               hide(report?.id);
             }}
           >
-            友達と対戦
+            {arcade ? "QR対戦" : "友達と対戦"}
           </Button>
         </div>
-        {versus ? (
+        {versus && arcade ? (
+          <>
+            <p>
+              読み取りで双方が同時にスタート。制限時間は{arcade.duel / 1000}
+              秒、未提出は0点です。
+            </p>
+            <Button variant="outline" onClick={scan}>
+              相手のQRを読む
+            </Button>
+            {qr}
+          </>
+        ) : versus ? (
           <>
             <h3>対戦相手を選ぶ</h3>
             {Object.keys(p.friends).length ? (
@@ -380,7 +396,7 @@ export default function Battle({
             CPUは各問で約{Math.round(rules.cpu * 100)}％の確率で正解します。
           </p>
         )}
-        {(!versus || to) && (
+        {(!versus || to || (arcade && !p.matchCode)) && (
           <>
             <h3>使う残高</h3>
             <div className="grid grid-cols-2 gap-2">
@@ -420,14 +436,24 @@ export default function Battle({
             <Button
               className="w-full"
               disabled={
-                !left || !available(amount, axis) || (versus && !opponent)
+                !left ||
+                !available(amount, axis) ||
+                (versus && !arcade && !opponent)
               }
               onClick={() => {
+                if (arcade && versus) {
+                  void send("duel", { axis, stake: amount });
+                  return;
+                }
                 set("play");
                 window.scrollTo(0, 0);
               }}
             >
-              {to ? "友達戦の問題を見る" : "問題を見る"}
+              {arcade && versus
+                ? fee + "で対戦QRを作る"
+                : to
+                  ? "友達戦の問題を見る"
+                  : "問題を見る"}
             </Button>
           </>
         )}

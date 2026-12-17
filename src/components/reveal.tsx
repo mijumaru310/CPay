@@ -82,7 +82,13 @@ export function Reveal({
   silent = false,
 }: {
   pullId?: string;
-  again?: { left: number; cost: string; reason: string; draw: () => void };
+  again?: {
+    left: number;
+    cost: string;
+    balance?: string;
+    reason: string;
+    draw: () => void;
+  };
   skill: Skill;
   config: Config;
   close: () => void;
@@ -170,6 +176,12 @@ export function Reveal({
       <footer className="pull-footer" aria-live="polite">
         {again && (
           <p>
+            {again.balance && (
+              <>
+                残高 {again.balance}
+                <br />
+              </>
+            )}
             残り{again.left}回　{again.reason || "1回 " + again.cost}
           </p>
         )}

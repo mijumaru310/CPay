@@ -121,6 +121,13 @@ async function handler(req: NextRequest) {
         return respond({
           now: data.now,
           room: data.room,
+          notices: (data.players ?? [])
+            .flatMap((p) =>
+              p.history
+                .filter((e) => e.notice && data.now - e.at < 30000)
+                .map((e) => ({ at: e.at, text: p.name + "さんが" + e.notice })),
+            )
+            .sort((a, b) => b.at - a.at),
           points: data.players?.map((p) => p.balance),
           sales:
             (data.players ?? []).reduce((s, p) => s + totalTrades(p), 0) / 2,

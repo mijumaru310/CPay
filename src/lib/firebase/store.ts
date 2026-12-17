@@ -12,6 +12,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { publicQuiz, quizFor } from "./quiz";
+import { settle, flush } from "./settle";
 import { game } from "../../config/game";
 import { type Room, type Player, standings } from "../game/model";
 import { shopIds } from "../game/campaign";
@@ -77,6 +78,7 @@ export async function authorize(key: string) {
   return ref;
 }
 export type Input = {
+  stakes?: import("../complex").Balance[];
   opId: string;
   nickname?: string;
   seconds?: number;
@@ -256,6 +258,7 @@ export async function manage(id: string, action: string, b: Input) {
             ...all.map((p) => (p.history[0]?.at ?? p.joinedAt ?? 0) + 1),
           ),
         );
+        if (r.config.arcade) settle(tx, ref, { ...r, end }, all, now, true);
         tx.update(ref, { status: "FINISHED", end });
         tx.create(
           ref.collection("results").doc("final"),
@@ -303,6 +306,8 @@ export async function state(
     await manage(id, "finish", { opId: hash("timeout:" + id).slice(0, 36) });
     return stateAfterEnd(id, pid, admin, from, to);
   }
+  if (await flush(ref, room, Date.now()))
+    return stateAfterEnd(id, pid, admin, from, to);
   return project(room, ref, pid, admin, from, to);
 }
 async function stateAfterEnd(
@@ -336,7 +341,16 @@ async function project(
   }
   const me = (await col.doc(pid).get()).data() as Player | undefined;
   return {
-    room: me ? room : { ...room, published: null },
+    room: me
+      ? room
+      : {
+          ...room,
+          published: null,
+          wheel: undefined,
+          lastWheel: undefined,
+          listings: undefined,
+          deadlines: undefined,
+        },
     me,
     quiz:
       me && room.status === "RUNNING" && room.config.battle

@@ -1,3 +1,4 @@
+import { arcade } from "./arcade.integration";
 import { deletion } from "./delete.integration";
 import { social } from "./social.integration";
 import { playgrounds } from "./playgrounds.integration";
@@ -9,6 +10,8 @@ import { deleteApp, getApps } from "firebase-admin/app";
 async function run() {
   try {
     if (process.argv[4] === "limits") return await limits();
+    await arcade();
+    if (process.argv[4] === "arcade") return;
     await deletion();
     await social();
     await rooms();

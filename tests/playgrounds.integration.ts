@@ -20,6 +20,10 @@ export async function playgrounds() {
     b = token();
   await join(id, a, { ...op(), nickname: "A" });
   await join(id, b, { ...op(), nickname: "B" });
+  await roomRef(id).update({
+    "config.arcade": null,
+    "config.version": "0.7.0",
+  });
   await manage(id, "start", op());
   const read = async (p = a) => (await state(id, p)).me!;
   const act = (p: string, k: string, v: Partial<Input> = {}) =>

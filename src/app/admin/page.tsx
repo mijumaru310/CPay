@@ -372,7 +372,7 @@ export default function Admin() {
                         onClick={() =>
                           confirm(
                             r.count +
-                              "人の名前だけを引き継ぎ、全資産・友達・回数を初期化して別の試合を作りますか？",
+                              "人の名前だけを引き継ぎ、全資産・交流記録・回数を初期化して別の試合を作りますか？",
                           ) && act("restart")
                         }
                       >
@@ -394,7 +394,7 @@ export default function Admin() {
                         <>
                           <p>
                             {jst(r.start)}{" "}
-                            からの経過秒数で指定します。順位は終了時点の残高、取引・交流は区間内で集計します。
+                            からの経過秒数で指定します。順位は終了時点の残高、取引・移動距離・最大増分は区間内で集計します。
                           </p>
                           <div className="flex gap-2 items-center flex-wrap">
                             開始

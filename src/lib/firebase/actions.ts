@@ -13,9 +13,13 @@ import { add, cents, format, pay, scale } from "../complex";
 import { type Skill } from "../../config/skills";
 import { draw, apply, market, slotSpin } from "../game/rules";
 import { grade, publicQuiz, quizFor, resolveBattle } from "./quiz";
+import { total, phase } from "../game/wheel";
+import { finishDuel, flush, due } from "./settle";
 import { reward } from "../game/campaign";
 
 type Offer = {
+  publicSale?: boolean;
+  mode?: "gift" | "duel";
   sellerId: string;
   name: string;
   skill: Skill | null;
@@ -44,7 +48,7 @@ export async function lookup(id: string, pid: string, code: string) {
     Offer | undefined;
   check(offer?.state === "OPEN", "利用できないコードです");
   check(offer.sellerId !== pid, "自分のコードは使えません");
-  return { name: offer.name, skill: offer.skill };
+  return { name: offer.name, skill: offer.skill, mode: offer.mode };
 }
 export async function action(
   id: string,
@@ -56,6 +60,9 @@ export async function action(
   const ref = roomRef(id),
     people = ref.collection("players"),
     offers = ref.collection("listings");
+  const snapshot = (await ref.get()).data();
+  if (snapshot?.config?.arcade)
+    await flush(ref, snapshot as import("../game/model").Room, clock());
   const rolls = Array.from(
     { length: 8 },
     () => randomInt(100000000) / 100000000,
@@ -66,7 +73,33 @@ export async function action(
       c = room.config;
     const me = (await tx.get(people.doc(pid))).data() as Player | undefined;
     check(me, "参加が必要です", 403);
+    if (c.arcade)
+      check(
+        ![
+          "invite",
+          "request",
+          "withdraw",
+          "approve",
+          "reject",
+          "wish",
+          "signal",
+          "sync",
+          "stopSignal",
+          "battleInvite",
+          "battleAccept",
+          "battleCancel",
+        ].includes(kind),
+        "この試合ではQRを使ってください",
+      );
+    else
+      check(
+        !["gift", "duel", "takeGift", "joinDuel", "answer"].includes(kind),
+        "新しい試合でご利用ください",
+      );
+    check(!me.live || kind === "answer", "対戦終了までお待ちください");
     const controlled = [
+      "takeGift",
+      "joinDuel",
       "buy",
       "cancel",
       "request",
@@ -91,6 +124,14 @@ export async function action(
       const other = owner ? offer.applicant : offer.sellerId;
       if (other)
         peer = (await tx.get(people.doc(other))).data() as Player | undefined;
+    }
+    if (kind === "answer") {
+      check(
+        me.live && me.live.id === b.challengeId && !me.live.answers,
+        "対戦は終了または回答済みです",
+      );
+      peer = (await tx.get(people.doc(me.live.other))).data() as Player;
+      check(peer?.live?.id === me.live.id, "対戦が終了しました");
     }
     const match = me.challenge;
     const responding = kind === "battleAccept" || kind === "battleCancel";
@@ -131,6 +172,13 @@ export async function action(
       room.status === "RUNNING" && at >= room.start && at < room.end,
       "開催時間外です",
     );
+    check(!due(room, at), "精算中です。もう一度お試しください");
+    const unlist = (codes: string[]) => {
+      if (room.listings?.some((x) => codes.includes(x.code)))
+        tx.update(ref, {
+          listings: room.listings.filter((x) => !codes.includes(x.code)),
+        });
+    };
     const before = me.balance,
       otherBefore = peer?.balance;
     const give = (p: Player, skill: Skill) => {
@@ -154,6 +202,178 @@ export async function action(
     let marketHit = false;
     let gamble = false;
     switch (kind) {
+      case "bet": {
+        check(c.arcade, "新しい試合でご利用ください");
+        const t = phase(room, at),
+          n = c.arcade.labels.length;
+        check(t.open && b.index === t.index, "この回の受付は終了しました");
+        check(
+          Array.isArray(b.stakes) && b.stakes.length === n,
+          "掛け先を確認してください",
+        );
+        const stakes = b.stakes.map((s) => {
+          check(
+            s &&
+              Number.isSafeInteger(s.re) &&
+              Number.isSafeInteger(s.im) &&
+              s.re >= 0 &&
+              s.im >= 0,
+            "掛け金を確認してください",
+          );
+          return cents(s.re, s.im);
+        });
+        const sum = total(stakes);
+        check(sum.re || sum.im, "掛け金を入力してください");
+        me.balance = pay(before, sum);
+        const bets = room.wheel?.round === t.index ? room.wheel.bets : [];
+        const existing = bets.find((x) => x.name === me.name);
+        if (existing)
+          existing.stakes = existing.stakes.map((s, i) => add(s, stakes[i]));
+        else bets.push({ name: me.name, stakes });
+        for (const s of existing?.stakes ?? stakes)
+          add(me.balance, scale(s, n));
+        tx.update(ref, {
+          wheel: { round: t.index, bets },
+          deadlines: { ...room.deadlines, wheel: t.draw },
+        });
+        text =
+          "ルーレット 第" +
+          (t.index + 1) +
+          "回　" +
+          stakes
+            .flatMap((s, i) =>
+              s.re || s.im ? [c.arcade.labels[i] + " に " + format(s)] : [],
+            )
+            .join(" / ");
+        gamble = true;
+        break;
+      }
+      case "duel":
+      case "gift": {
+        code = generated;
+        if (kind === "gift") {
+          check(!me.giftCode, "ギフトQR発行済みです");
+          me.giftCode = code;
+          text = "ギフトQR発行";
+        } else {
+          check(!me.matchCode, "対戦QR発行済みです");
+          check(
+            (b.axis === "re" || b.axis === "im") &&
+              b.stake &&
+              c.battle.stakes.includes(b.stake) &&
+              me.balance[b.axis] >= b.stake * c.battle.divisor,
+            "掛け金を確認してください",
+          );
+          check(
+            (me.battles ?? 0) < c.battle.limit && at + c.arcade.duel < room.end,
+            "戦数または残り時間が足りません",
+          );
+          me.matchCode = { code, axis: b.axis, stake: b.stake };
+          text = "対戦QR発行";
+        }
+        tx.create(offers.doc(code), {
+          sellerId: pid,
+          name: me.name,
+          mode: kind,
+          skill: null,
+          item: "",
+          state: "OPEN",
+        });
+        break;
+      }
+      case "takeGift": {
+        check(
+          peer && offer?.mode === "gift" && peer.giftCode === b.code,
+          "ギフトQRを確認してください",
+        );
+        const amount =
+          c.social.bonuses[Math.floor(rolls[0] * c.social.bonuses.length)];
+        const gift = (p: Player, q: Player, i: number) => {
+          const list = (p.gifts ??= []);
+          check(!list.includes(q.id), "この相手とは受取済みです");
+          check(list.length < c.social.limit, "ギフトの受取上限です");
+          list.push(q.id);
+          const skill = draw(rolls[i], rolls[i + 1], c);
+          p.balance = add(p.balance, cents(0, amount));
+          p.letter = { id: b.opId, name: q.name, skill, amount };
+          return (
+            q.name +
+            "さんから " +
+            give(p, skill) +
+            " と " +
+            format(cents(0, amount)) +
+            " を受け取りました"
+          );
+        };
+        text = gift(me, peer, 1);
+        otherText = gift(peer, me, 3);
+        break;
+      }
+      case "joinDuel": {
+        check(
+          peer &&
+            offer?.mode === "duel" &&
+            peer.matchCode &&
+            peer.matchCode.code === b.code &&
+            !peer.live,
+          "対戦QRを確認してください",
+        );
+        const { axis, stake } = peer.matchCode;
+        const until = at + c.arcade.duel;
+        check(until < room.end, "残り時間が足りません");
+        const key = randomUUID(),
+          quiz = publicQuiz(quizFor(id, key, 0));
+        for (const [p, q] of [
+          [me, peer],
+          [peer, me],
+        ]) {
+          check((p.battles ?? 0) < c.battle.limit, "対戦上限です");
+          check(
+            p.balance[axis] >= stake * c.battle.divisor,
+            "掛け金に対して残高が足りません",
+          );
+          if (p.matchCode) {
+            change(p.matchCode.code, {
+              state: p === me ? "CANCELLED" : "SOLD",
+            });
+            delete p.matchCode;
+          }
+          p.live = {
+            id: key,
+            other: q.id,
+            name: q.name,
+            until,
+            axis,
+            stake,
+            quiz,
+          };
+        }
+        tx.update(ref, { deadlines: { ...room.deadlines, [key]: until } });
+        text = peer.name + "さんと対戦開始";
+        otherText = me.name + "さんと対戦開始";
+        break;
+      }
+      case "answer": {
+        const v = me.live;
+        check(v && peer?.live && v.until > at, "回答時間が終了しました");
+        grade(quizFor(id, v.id, 0), b.answers);
+        v.answers = b.answers!;
+        if (!peer.live.answers) {
+          text = "回答済み・相手の回答待ち";
+          break;
+        }
+        finishDuel(room, me, peer, at);
+        tx.update(ref, { deadlines: room.deadlines });
+        for (const p of [me, peer]) tx.set(people.doc(p.id), p);
+        tx.create(ref.collection("transactions").doc(), {
+          at,
+          kind,
+          opId: b.opId,
+          actorIds: [pid, peer.id],
+          changes: [me.history[0], peer.history[0]],
+        });
+        return { text: me.history[0].text, code, revision: me.rev, acquired };
+      }
       case "wish": {
         check(
           c.social &&
@@ -485,9 +705,19 @@ export async function action(
           me.rev === b.expectedRevision,
           "残高やカードが変わりました。もう一度確認してください",
         );
+        check(
+          !room.deadlines?.wheel ||
+            !room.wheel?.bets.some((b) => b.name === me.name),
+          "ルーレットの精算後に自己破産できます",
+        );
         check(me.resets < c.bankruptcy.limit, "自己破産の上限です");
+        unlist(me.cards.flatMap((x) => (x.code ? [x.code] : [])));
         for (const card of me.cards)
           if (card.code) change(card.code, { state: "CANCELLED" });
+        if (me.matchCode) {
+          change(me.matchCode.code, { state: "CANCELLED" });
+          delete me.matchCode;
+        }
         me.resets++;
         if (c.bankruptcy.resetActions) {
           me.bought = {};
@@ -510,16 +740,27 @@ export async function action(
           ).join(" / ");
         break;
       }
+      case "publishCard":
       case "list":
       case "invite": {
         code = generated;
         let card: Card | undefined;
-        if (kind === "list") {
+        if (kind === "list" || kind === "publishCard") {
           check(me.trades < c.trades, "取引上限です");
           card = getCard(me, b.itemId);
           check(!card.code, "QR発行済みです");
           card.code = code;
           text = "取引QR発行　" + c.skills[card.skill].name;
+          if (kind === "publishCard") {
+            check(c.arcade, "新しい試合でご利用ください");
+            tx.update(ref, {
+              listings: [
+                ...(room.listings ?? []),
+                { name: me.name, skill: card.skill, code },
+              ],
+            });
+            text = "マーケットに出品　" + c.skills[card.skill].name;
+          }
         } else {
           check(!me.invite, "友達QR発行済みです");
           me.invite = code;
@@ -528,6 +769,7 @@ export async function action(
         tx.create(offers.doc(code), {
           sellerId: pid,
           name: me.name,
+          publicSale: kind === "publishCard",
           skill: card?.skill ?? null,
           item: card?.id ?? "",
           state: "OPEN",
@@ -537,8 +779,12 @@ export async function action(
       case "cancel":
       case "reject": {
         check(offer && b.code, "コードが無効です");
-        if (offer.skill) {
+        if (offer.mode) {
+          if (offer.mode === "gift") delete me.giftCode;
+          else delete me.matchCode;
+        } else if (offer.skill) {
           check(kind === "cancel", "取引QRです");
+          unlist([b.code]);
           delete getCard(me, offer.item).code;
         } else {
           check(me.invite === b.code, "無効な招待です");
@@ -609,7 +855,13 @@ export async function action(
           check(me.trades < c.trades && peer.trades < c.trades, "取引上限です");
           const s = c.skills[card.skill];
           me.balance = pay(before, s.trade);
-          peer.balance = add(peer.balance, s.trade);
+          if (offer.publicSale) unlist([b.code]);
+          const payout = offer.publicSale
+            ? scale(s.trade, 1 - c.arcade.fee)
+            : s.trade;
+          if (c.arcade && !offer.publicSale)
+            me.balance = add(me.balance, scale(s.trade, c.arcade.cashback));
+          peer.balance = add(peer.balance, payout);
           me.trades++;
           peer.trades++;
           remove(peer, card);
@@ -617,6 +869,29 @@ export async function action(
         }
         change(b.code, { state: "SOLD" });
         const report = (p: Player, q: Player, buyer: boolean) => {
+          if (c.arcade && offer?.skill) {
+            const s = c.skills[offer.skill],
+              price = s.trade;
+            return buyer
+              ? q.name +
+                  "さんから " +
+                  s.name +
+                  " を受け取りました　支払 " +
+                  format(price) +
+                  (offer.publicSale
+                    ? "（マーケット）"
+                    : " ・ 還元 " + format(scale(price, c.arcade.cashback)))
+              : q.name +
+                  "さんに " +
+                  s.name +
+                  " を販売しました　入金 " +
+                  format(
+                    offer.publicSale ? scale(price, 1 - c.arcade.fee) : price,
+                  ) +
+                  (offer.publicSale
+                    ? "（手数料 " + format(scale(price, c.arcade.fee)) + "）"
+                    : "");
+          }
           const record = p.friends[q.id];
           const prefix =
             q.name +
@@ -667,10 +942,26 @@ export async function action(
       message: string,
       other?: Player,
     ) => {
+      // Ensure a pending win can always be credited after later card effects.
+      const v = p.live;
+      const upper = v
+        ? add(p.balance, v.axis === "re" ? cents(v.stake) : cents(0, v.stake))
+        : p.balance;
+      if (room.deadlines?.wheel) {
+        const pending = room.wheel?.bets.find((bet) => bet.name === p.name);
+        if (pending)
+          for (const stake of pending.stakes)
+            add(upper, scale(stake, c.arcade.labels.length));
+      }
       p.rev++;
       const entry = {
         at,
         text: message,
+        ...(kind === "bankruptcy"
+          ? { notice: "自己破産しました" }
+          : kind === "draw" && acquired && c.skills[acquired].rarity === "SSR"
+            ? { notice: "SSRを当てました" }
+            : {}),
         before: previous,
         after: p.balance,
         ...(kind === "buy" && other ? { peer: other.id } : {}),

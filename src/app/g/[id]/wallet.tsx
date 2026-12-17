@@ -10,6 +10,7 @@ import type { Skill } from "@/config/skills";
 import Dashboard from "./dashboard";
 import Guide from "@/components/guide";
 import Lobby from "@/components/lobby";
+import PathLog from "@/components/path-log";
 import Results from "@/components/results";
 
 export default function Wallet({ id }: { id: string }) {
@@ -26,6 +27,7 @@ export default function Wallet({ id }: { id: string }) {
     axis?: "re" | "im";
     id: string;
   }>();
+  const [closed, dismiss] = useState("");
   const [homeKey, goHome] = useState(0);
   const [sound, setSound] = useState(true);
   const announced = useRef(false);
@@ -36,6 +38,7 @@ export default function Wallet({ id }: { id: string }) {
     const timer = setTimeout(() => setNotice({ text: "" }), 5000);
     return () => clearTimeout(timer);
   }, [notice, busy]);
+  const polling = useRef(2400);
   const sending = useRef(false),
     sequence = useRef(0),
     seen = useRef(-1);
@@ -61,6 +64,7 @@ export default function Wallet({ id }: { id: string }) {
       announced.current = true;
       play("victory");
     }
+    polling.current = data.me?.matchCode || data.me?.live ? 650 : 2400;
     update(data);
   }, [root, notify]);
   const dispatch = useCallback(
@@ -148,7 +152,7 @@ export default function Wallet({ id }: { id: string }) {
         notify(message(e));
       } finally {
         running = false;
-        if (!stopped) timer = window.setTimeout(poll, 2400);
+        if (!stopped) timer = window.setTimeout(poll, polling.current);
       }
     }
     const settings = window.setTimeout(() => setSound(soundOn()), 0);
@@ -195,6 +199,7 @@ export default function Wallet({ id }: { id: string }) {
               ? {
                   left,
                   cost: format(fee),
+                  balance: format(me.balance),
                   reason: busy
                     ? "抽選結果を確認中…"
                     : !left
@@ -220,6 +225,7 @@ export default function Wallet({ id }: { id: string }) {
             type="button"
             aria-label="ℂ Pay ホームへ戻る"
             onClick={() => {
+              dismiss(me?.duelResult ?? "");
               goHome((n) => n + 1);
               window.scrollTo(0, 0);
             }}
@@ -325,9 +331,16 @@ export default function Wallet({ id }: { id: string }) {
             ) : (
               <p>順位の発表をお待ちください。</p>
             )}
+            <PathLog p={me} />
           </section>
         ) : (
-          <Dashboard key={homeKey} view={view} send={dispatch} />
+          <Dashboard
+            closed={closed}
+            dismiss={dismiss}
+            key={homeKey}
+            view={view}
+            send={dispatch}
+          />
         )}
       </fieldset>
     </main>

@@ -12,12 +12,19 @@ export default function Display() {
   const { id } = useParams<{ id: string }>();
   const [data, update] = useState<{
       room: Room;
+      notices: { at: number; text: string }[];
       points: Balance[];
       sales: number;
       now: number;
     }>(),
     [error, show] = useState("");
+  const [now, tick] = useState(0);
   useEffect(() => {
+    let offset: number | undefined,
+      lastSync = 0;
+    const hand = window.setInterval(() => {
+      if (offset !== undefined) tick(performance.now() + offset);
+    }, 200);
     let active = true,
       timer: number;
     async function sync() {
@@ -29,24 +36,35 @@ export default function Display() {
           location.replace("/display/" + next.room.next);
           return;
         }
+        const instant = performance.now();
+        if (
+          offset === undefined ||
+          instant - lastSync >= 30000 ||
+          Math.abs(instant + offset - next.now) > 1200
+        ) {
+          offset = next.now - instant;
+          lastSync = instant;
+          tick(next.now);
+        }
         update(next);
         show("");
       } catch (e) {
         show(message(e));
       }
-      if (active) timer = window.setTimeout(sync, 2000);
+      if (active) timer = window.setTimeout(sync, 4000);
     }
     void sync();
     return () => {
       active = false;
       clearTimeout(timer);
+      clearInterval(hand);
     };
   }, [id]);
   if (error || !data) return <p>{error || "読み込み中…"}</p>;
   const r = data.room;
   const m =
     r.status === "RUNNING"
-      ? market(r.config.initial, r.start, r.end, data.now, r.config)
+      ? market(r.config.initial, r.start, r.end, now, r.config)
       : null;
   const joinUrl =
     typeof window !== "undefined" ? location.origin + roomPath(id) : "";
@@ -62,13 +80,24 @@ export default function Display() {
               {r.status === "WAITING"
                 ? "参加受付中"
                 : r.status === "RUNNING"
-                  ? clock(remaining(r, data.now))
+                  ? clock(remaining(r, now))
                   : "発表待ち"}
             </strong>
             <div className="flex gap-8">
               <p>参加者 {r.count} 人</p>
               <p>取引 {data.sales} 件</p>
             </div>
+            {m && data.notices.length > 0 && (
+              <div
+                aria-live="polite"
+                className="rounded-xl bg-indigo-950 p-4 text-white text-2xl"
+              >
+                {
+                  data.notices[Math.floor(now / 4000) % data.notices.length]
+                    .text
+                }
+              </div>
+            )}
             {m && (
               <div className="bg-slate-100 rounded-2xl p-5 space-y-2 text-2xl">
                 <div className="flex items-center justify-between gap-2">
@@ -76,7 +105,7 @@ export default function Display() {
                     第{m.index + 1}市場　目標 {m.target}°
                   </b>
                   <span className="text-xl text-slate-600">
-                    あと {clock(Math.ceil((m.until - data.now) / 1000))}
+                    あと {clock(Math.ceil((m.until - now) / 1000))}
                   </span>
                 </div>
                 {m.fever && (
@@ -85,7 +114,8 @@ export default function Display() {
                   </p>
                 )}
                 <p className="text-xl text-slate-600">
-                  次回ターゲット：{m.next === null ? "終了まで維持" : m.next + "°"}
+                  次回ターゲット：
+                  {m.next === null ? "終了まで維持" : m.next + "°"}
                 </p>
               </div>
             )}

@@ -20,6 +20,10 @@ export async function play() {
     action(id, pid, kind, { ...op(), ...body });
   const get = async (pid = a) => (await state(id, pid)).me!;
   await assert.rejects(act(a, "shop", { skillId: "reverse" }));
+  await roomRef(id).update({
+    "config.arcade": null,
+    "config.version": "0.7.0",
+  });
   await manage(id, "start", op());
   const p = await get(),
     itemId = p.cards[2].id;

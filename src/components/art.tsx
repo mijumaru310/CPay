@@ -131,6 +131,18 @@ const silver: Skill[] = [
   "reboot",
   "cross",
 ];
+const glyph: Partial<Record<Skill, string>> = {
+  rotate_p60: "↺60°",
+  rotate_n60: "↻60°",
+  imaginary: "×i",
+  reverse: "−z",
+  conjugate: "z̅",
+  real_bonus: "+Re",
+  imaginary_bonus: "+Im",
+  swap: "x⇄y",
+  mirror: "−x",
+  split: "+x,y",
+};
 const rainbow: Skill[] = ["euler", "double", "square", "merge"];
 export function Art({ skill, size = 62 }: { skill: Skill; size?: number }) {
   const key = useId().replace(/:/g, "");
@@ -171,16 +183,33 @@ export function Art({ skill, size = 62 }: { skill: Skill; size?: number }) {
         />
       </g>
       <path fill="white" opacity=".12" d="M6 69V19Q6 6 21 6H84Z" />
-      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path
-          stroke="#0c153c"
-          opacity=".4"
-          strokeWidth="7"
-          transform="translate(0 3)"
-          d={shape}
-        />
-        <path stroke={"url(#" + key + "g)"} strokeWidth="5" d={shape} />
-      </g>
+      {glyph[skill] ? (
+        <text
+          x="50"
+          y="52"
+          dominantBaseline="middle"
+          textAnchor="middle"
+          fontWeight="800"
+          fontSize={glyph[skill]!.length > 3 ? 30 : 40}
+          fill="white"
+          stroke={low}
+          strokeWidth="3"
+          paintOrder="stroke"
+        >
+          {glyph[skill]}
+        </text>
+      ) : (
+        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path
+            stroke="#0c153c"
+            opacity=".4"
+            strokeWidth="7"
+            transform="translate(0 3)"
+            d={shape}
+          />
+          <path stroke={"url(#" + key + "g)"} strokeWidth="5" d={shape} />
+        </g>
+      )}
       <path
         d="M17 11l2 6 6 2-6 2-2 6-2-6-6-2 6-2z M82 75l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"
         fill="#fff"

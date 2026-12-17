@@ -50,8 +50,8 @@ export default function Letter({
         onCancel={close}
         aria-label="協力の手紙"
       >
-        <p className="font-bold tracking-widest">✦　協力成功　✦</p>
-        <h2>{letter.name}さんとの協力報酬</h2>
+        <p className="font-bold tracking-widest">✦　ギフト到着　✦</p>
+        <h2>{letter.name}さんからのギフト</h2>
         <button
           className="envelope"
           aria-label="手紙を開く"
@@ -68,7 +68,7 @@ export default function Letter({
           <div className="gift" aria-live="polite">
             <strong>＋{letter.amount / 100}i円</strong>
             <p>{config.skills[letter.skill].name} × 1</p>
-            <small>協力成功時に残高と手持ちに追加しました</small>
+            <small>受取時に残高と手持ちに追加しました</small>
             <Button onClick={close}>閉じる</Button>
           </div>
         ) : (

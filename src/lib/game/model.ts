@@ -1,6 +1,6 @@
 import { type Config } from "../../config/game";
 import { type Skill } from "../../config/skills";
-import { type Balance, rank } from "../complex";
+import { type Balance, rank, magnitude } from "../complex";
 export type Card = { id: string; skill: Skill; code?: string };
 export type Entry = {
   at: number;
@@ -9,6 +9,7 @@ export type Entry = {
   text: string;
   peer?: string;
   marketHit?: boolean;
+  notice?: string;
   gamble?: boolean;
 };
 export type Prompt = { lang?: string; code: string; choices: string[] };
@@ -36,7 +37,22 @@ export type DuelResult = {
     why: string;
   }[];
 };
+export type Live = {
+  id: string;
+  other: string;
+  name: string;
+  until: number;
+  quiz: Quiz;
+  stake: number;
+  axis: "re" | "im";
+  answers?: number[];
+};
 export type Player = {
+  duelResult?: string;
+  giftCode?: string;
+  gifts?: string[];
+  matchCode?: { code: string; stake: number; axis: "re" | "im" };
+  live?: Live;
   joinedAt?: number;
   spins?: number;
   lastSpin?: { bits: string; delta: number };
@@ -76,6 +92,8 @@ export type Standing = {
   name: string;
   balance: Balance;
   rank: number;
+  distance?: number;
+  leap?: number;
   contacts: number;
   marketHits?: number;
   gambleCount?: number;
@@ -87,6 +105,14 @@ export type Result = {
   rows: Standing[];
 };
 export type Room = {
+  wheel?: {
+    round: number;
+    bets: { name: string; stakes: Balance[] }[];
+    winner?: number;
+  };
+  lastWheel?: { round: number; winner: number };
+  listings?: { code: string; name: string; skill: Skill }[];
+  deadlines?: Record<string, number>;
   deleting?: boolean;
   id: string;
   status: "WAITING" | "RUNNING" | "FINISHED";
@@ -132,6 +158,23 @@ export function standings(
       return {
         name: p.name,
         balance: history[0]?.after ?? room.config.initial,
+        distance:
+          Math.round(
+            inRange.reduce(
+              (sum, e) =>
+                sum +
+                Math.hypot(e.after.re - e.before.re, e.after.im - e.before.im),
+              0,
+            ),
+          ) / 100,
+        leap:
+          Math.round(
+            100 *
+              Math.max(
+                0,
+                ...inRange.map((e) => magnitude(e.after) - magnitude(e.before)),
+              ),
+          ) / 100,
         contacts: new Set(trades.map((e) => e.peer)).size,
         marketHits: inRange.filter((e) => e.marketHit).length,
         gambleCount: inRange.filter((e) => e.gamble).length,

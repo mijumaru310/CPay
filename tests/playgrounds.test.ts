@@ -164,6 +164,9 @@ test("Z3 Z4 shopLabel and standings award metrics", () => {
     applied: "",
   };
   const res = standings(room, [player], 0, 600000);
+  assert.equal(res.rows[0].distance, 141.42);
+  assert.equal(res.rows[0].leap, 139.44);
+  assert.equal(standings(room, [player], 6000, 600000).rows[0].distance, 0);
   assert.equal(res.rows[0].marketHits, 1);
   assert.equal(res.rows[0].gambleCount, 1);
 });

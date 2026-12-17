@@ -37,7 +37,7 @@ export async function limits() {
   await action(id, b, "buy", modified);
   assert.equal((await me(a)).trades, 15);
   assert.equal((await me(b)).trades, 15);
-  assert.deepEqual((await me(b)).balance, yen(950));
+  assert.deepEqual((await me(b)).balance, yen(952.5));
   assert.deepEqual((await me(a)).balance, yen(1050));
   await assert.rejects(action(id, a, "use", { ...op(), itemId }), /所持/);
   await assert.rejects(buy(), /成立済み/);

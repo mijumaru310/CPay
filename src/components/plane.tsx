@@ -1,11 +1,13 @@
 import type { Balance } from "@/lib/complex";
 export default function Plane({
   points,
+  trail = false,
   target,
   justRange,
   size = 200,
 }: {
   points: Balance[];
+  trail?: boolean;
   target?: number;
   justRange?: number;
   size?: number;
@@ -72,6 +74,16 @@ export default function Plane({
           0
         </text>
       </g>
+      {trail && (
+        <polyline
+          points={points
+            .map((z) => [(76 * z.re) / extent, (-76 * z.im) / extent].join(","))
+            .join(" ")}
+          fill="none"
+          stroke="#2371ae"
+          strokeWidth="2"
+        />
+      )}
       {points.map((z, i) => {
         const a = (76 * z.re) / extent,
           b = (-76 * z.im) / extent;
@@ -87,7 +99,13 @@ export default function Plane({
                 strokeWidth={2}
               />
             )}
-            <circle cx={a} cy={b} r={4} fill="#d71936" stroke="white" />
+            <circle
+              cx={a}
+              cy={b}
+              r={trail && i === 0 ? 6 : trail && i < points.length - 1 ? 2 : 4}
+              fill={trail && i < points.length - 1 ? "#1769ae" : "#d71936"}
+              stroke="white"
+            />
           </g>
         );
       })}
