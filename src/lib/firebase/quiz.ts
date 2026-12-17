@@ -4,7 +4,12 @@ import { cents } from "../complex";
 
 // Generate code as display text only. No input is ever executed.
 type Problem = Prompt & { answer: number; why: string };
-export function quizFor(room: string, pid: string, round: number) {
+export function quizFor(
+  room: string,
+  pid: string,
+  round: number,
+  expanded = true,
+) {
   const seed = createHash("sha256")
     .update([room, pid, round].join("/"))
     .digest();
@@ -31,7 +36,7 @@ export function quizFor(room: string, pid: string, round: number) {
       why,
     });
   }
-  switch (seed[7] % 10) {
+  switch (seed[7] % (expanded ? 16 : 10)) {
     case 0:
       add(
         "JavaScript",
@@ -75,7 +80,7 @@ export function quizFor(room: string, pid: string, round: number) {
     case 5:
       add(
         "C",
-        "int x = " + (a + b * 2) + ";\nprintf(\"%d\", x / " + b + ");",
+        "int x = " + (a + b * 2) + ';\nprintf("%d", x / ' + b + ");",
         Math.trunc((a + b * 2) / b),
         "C の int 同士の割り算は小数点以下が切り捨てられます。",
       );
@@ -91,29 +96,72 @@ export function quizFor(room: string, pid: string, round: number) {
     case 7:
       add(
         "Go",
-        "s := \"CPay\"\nfmt.Println(len(s) + " + a + ")",
+        's := "CPay"\nfmt.Println(len(s) + ' + a + ")",
         4 + a,
-        "len(\"CPay\") は4文字なので 4 を足します。",
+        'len("CPay") は4文字なので 4 を足します。',
       );
       break;
     case 8:
       add(
         "Rust",
-        "let x = " + a + ";\nlet y = { x + " + b + " };\nprintln!(\"{}\", y);",
+        "let x = " + a + ";\nlet y = { x + " + b + ' };\nprintln!("{}", y);',
         a + b,
         "Rust のブロックは最後の式の値を返します。",
+      );
+      break;
+    case 10:
+      add(
+        "Kotlin",
+        "println(" + a + " % " + b + ")",
+        a % b,
+        "整数除算の余りです。",
+      );
+      break;
+    case 11:
+      add(
+        "Swift",
+        "print(max(" + a + ", " + b + "))",
+        Math.max(a, b),
+        "大きい値を返します。",
+      );
+      break;
+    case 12:
+      add("PHP", "echo " + a + " ** 2;", a * a, "** は累乗です。");
+      break;
+    case 13:
+      add(
+        "C#",
+        "Console.WriteLine(" + a + " << 1);",
+        a * 2,
+        "左に1ビット移動すると2倍です。",
+      );
+      break;
+    case 14:
+      add(
+        "Lua",
+        "print(math.min(" + a + ", " + b + "))",
+        Math.min(a, b),
+        "小さい値を返します。",
+      );
+      break;
+    case 15:
+      add(
+        "SQL",
+        "SELECT ABS(" + a + " - " + b + ");",
+        Math.abs(a - b),
+        "差の絶対値です。",
       );
       break;
     default:
       add(
         "Ruby",
-        "puts \"" + "C".repeat(a) + "\".length",
+        'puts "' + "C".repeat(a) + '".length',
         a,
         "文字列の長さを返します。",
       );
   }
   const values = [a, a + b, a + b + n];
-  switch (seed[8] % 10) {
+  switch (seed[8] % (expanded ? 16 : 10)) {
     case 0:
       add(
         "JavaScript",
@@ -149,7 +197,11 @@ export function quizFor(room: string, pid: string, round: number) {
     case 4:
       add(
         "TypeScript",
-        "const pair: [number, number] = [" + a + ", " + (a + b) + "];\nconsole.log(pair[0] + pair[1])",
+        "const pair: [number, number] = [" +
+          a +
+          ", " +
+          (a + b) +
+          "];\nconsole.log(pair[0] + pair[1])",
         a + a + b,
         "タプルの0番目と1番目の要素を足しています。",
       );
@@ -157,7 +209,11 @@ export function quizFor(room: string, pid: string, round: number) {
     case 5:
       add(
         "C",
-        "int a[] = {" + values.join(", ") + "};\nprintf(\"%d\", a[0] > " + b + " ? a[2] : a[1]);",
+        "int a[] = {" +
+          values.join(", ") +
+          '};\nprintf("%d", a[0] > ' +
+          b +
+          " ? a[2] : a[1]);",
         a > b ? a + b + n : a + b,
         "三項演算子は条件が真なら : の左、偽なら右を選びます。",
       );
@@ -165,7 +221,9 @@ export function quizFor(room: string, pid: string, round: number) {
     case 6:
       add(
         "Java",
-        "String s = \"" + "A".repeat(a) + "\";\nSystem.out.println(s.length() + 1);",
+        'String s = "' +
+          "A".repeat(a) +
+          '";\nSystem.out.println(s.length() + 1);',
         a + 1,
         "String.length() は文字数を返します。",
       );
@@ -181,9 +239,59 @@ export function quizFor(room: string, pid: string, round: number) {
     case 8:
       add(
         "Rust",
-        "let v = vec![" + values.join(", ") + "];\nprintln!(\"{}\", v.len() + v[0]);",
+        "let v = vec![" +
+          values.join(", ") +
+          '];\nprintln!("{}", v.len() + v[0]);',
         3 + a,
         "v.len() は要素数3、v[0] は先頭の値です。",
+      );
+      break;
+    case 10:
+      add(
+        "Ruby",
+        "puts [" + a + ", " + b + ", 0].first",
+        a,
+        "先頭の要素です。",
+      );
+      break;
+    case 11:
+      add(
+        "Python",
+        "print([" + a + ", " + b + ", 1][-2])",
+        b,
+        "末尾から2番目です。",
+      );
+      break;
+    case 12:
+      add(
+        "Swift",
+        "print(Array(0..<" + n + ").count)",
+        n,
+        "上端を含まない範囲です。",
+      );
+      break;
+    case 13:
+      add(
+        "Kotlin",
+        "println(listOf(" + a + ", " + b + ").sum())",
+        a + b,
+        "リストを合計します。",
+      );
+      break;
+    case 14:
+      add(
+        "Lua",
+        "print(({" + a + ", " + b + "})[1])",
+        a,
+        "添字は1から始まります。",
+      );
+      break;
+    case 15:
+      add(
+        "JavaScript",
+        "console.log(new Set([" + a + ", " + a + ", 0]).size)",
+        2,
+        "重複は1個と数えます。",
       );
       break;
     default:
@@ -194,7 +302,7 @@ export function quizFor(room: string, pid: string, round: number) {
         "配列の要素数3に掛け算します。",
       );
   }
-  switch (seed[9] % 10) {
+  switch (seed[9] % (expanded ? 16 : 10)) {
     case 0:
       add(
         "JavaScript",
@@ -236,7 +344,11 @@ export function quizFor(room: string, pid: string, round: number) {
     case 4:
       add(
         "TypeScript",
-        "const f = (x: number): number => x + " + b + ";\nconsole.log(f(f(" + a + ")))",
+        "const f = (x: number): number => x + " +
+          b +
+          ";\nconsole.log(f(f(" +
+          a +
+          ")))",
         a + 2 * b,
         "内側から順に関数を2回呼びます。",
       );
@@ -244,7 +356,9 @@ export function quizFor(room: string, pid: string, round: number) {
     case 5:
       add(
         "C",
-        "int s = 1;\nfor (int i = 1; i <= " + n + "; i++) s += i;\nprintf(\"%d\", s);",
+        "int s = 1;\nfor (int i = 1; i <= " +
+          n +
+          '; i++) s += i;\nprintf("%d", s);',
         1 + (n * (n + 1)) / 2,
         "初期値 1 に 1 から " + n + " までを足します。",
       );
@@ -252,7 +366,11 @@ export function quizFor(room: string, pid: string, round: number) {
     case 6:
       add(
         "Java",
-        "int s = 0;\nfor (int x : new int[]{" + a + ", " + b + "}) s += x;\nSystem.out.println(s);",
+        "int s = 0;\nfor (int x : new int[]{" +
+          a +
+          ", " +
+          b +
+          "}) s += x;\nSystem.out.println(s);",
         a + b,
         "拡張 for 文で配列の全要素を合計します。",
       );
@@ -268,9 +386,61 @@ export function quizFor(room: string, pid: string, round: number) {
     case 8:
       add(
         "Rust",
-        "let s: i32 = (1..=" + n + ").sum();\nprintln!(\"{}\", s);",
+        "let s: i32 = (1..=" + n + ').sum();\nprintln!("{}", s);',
         (n * (n + 1)) / 2,
-        "1..=" + n + " は両端を含む範囲なので 1 から " + n + " までの和になります。",
+        "1..=" +
+          n +
+          " は両端を含む範囲なので 1 から " +
+          n +
+          " までの和になります。",
+      );
+      break;
+    case 10:
+      add(
+        "Python",
+        "print(sum(range(" + n + ")))",
+        (n * (n - 1)) / 2,
+        "0から上限の手前まで足します。",
+      );
+      break;
+    case 11:
+      add(
+        "PHP",
+        'echo strlen(str_repeat("ab", ' + n + "));",
+        2 * n,
+        "2文字ずつ繰り返します。",
+      );
+      break;
+    case 12:
+      add(
+        "C++",
+        "int x = " + a + ";\nstd::cout << ++x;",
+        a + 1,
+        "前置なので先に1増やします。",
+      );
+      break;
+    case 13:
+      add(
+        "C#",
+        "Console.WriteLine(" + a + " > " + b + " ? 1 : 0);",
+        Number(a > b),
+        "条件が真なら1です。",
+      );
+      break;
+    case 14:
+      add(
+        "Go",
+        "fmt.Println(" + a + " ^ " + b + ")",
+        a ^ b,
+        "各ビットの排他的論理和です。",
+      );
+      break;
+    case 15:
+      add(
+        "Rust",
+        'println!("{}", ' + a + " & 1);",
+        a & 1,
+        "最下位ビットだけを残します。",
       );
       break;
     default:
@@ -296,13 +466,16 @@ export function publicQuiz(q: ReturnType<typeof quizFor>): Quiz {
 export function grade(
   q: ReturnType<typeof quizFor>,
   answers: number[] | undefined,
+  partial = false,
 ) {
   if (
     !Array.isArray(answers) ||
     answers.length !== q.questions.length ||
     !q.questions.every(
       (_, i) =>
-        Number.isInteger(answers[i]) && answers[i] >= 0 && answers[i] < 3,
+        Number.isInteger(answers[i]) &&
+        answers[i] >= (partial ? -1 : 0) &&
+        answers[i] < 3,
     )
   )
     throw Error("全問に回答してください");
@@ -310,7 +483,7 @@ export function grade(
     lang: p.lang,
     code: p.code,
     answer: p.choices[p.answer],
-    selected: p.choices[answers[i]],
+    selected: p.choices[answers[i]] ?? "未回答",
     why: p.why,
   }));
   return {
@@ -325,8 +498,10 @@ export function resolveBattle(
   name: string,
   axis: "re" | "im",
   stake: number,
+  gain = 1,
 ): DuelResult {
-  const change = Math.sign(own.score - opponent) * stake;
+  const change =
+    (own.score > opponent ? gain : Math.sign(own.score - opponent)) * stake;
   return {
     ...own,
     id,

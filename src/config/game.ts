@@ -1,6 +1,6 @@
 import { skills, ids, effects, type Skill } from "./skills";
 export const game = {
-  version: "0.8.1",
+  version: "0.9.0",
   arcade: {
     duel: 30000,
     fee: 0.2,
@@ -11,14 +11,24 @@ export const game = {
     draw: 50000,
     labels: ["1", "i", "−1", "−i"],
   },
+  encounter: {
+    delay: 60000,
+    period: 180000,
+    duration: 90000,
+    perTeam: 4,
+    pair: 30000,
+    group: 20000,
+  },
   slot: {
     free: [60000, 80000],
-    stakes: [5000, 10000, 20000],
-    divisor: 5,
-    limit: 10,
+    stakes: [5000, 10000, 20000, 50000, 100000],
+    divisor: 1,
+    limit: 15,
     multipliers: [-1, -1, 1, 3],
   },
   battle: {
+    expanded: true,
+    duelGain: 5,
     stakes: [5000, 10000, 20000, 50000],
     divisor: 5,
     limit: 5,
@@ -45,9 +55,9 @@ export const game = {
     angles: [60, 180, 300, 120, 0, 240, 60],
     range: 30,
     justRange: 5,
-    just: 50000,
-    hit: 30000,
-    base: 10000,
+    just: 100000,
+    hit: 60000,
+    base: 20000,
     feverMultiplier: 2,
   },
   social: { limit: 3, ttl: 30000, bonuses: [30000, 50000, 70000], wishes: 3 },

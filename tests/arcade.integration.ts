@@ -1,3 +1,4 @@
+import { quizFor } from "../src/lib/firebase/quiz";
 import assert from "node:assert/strict";
 import { action } from "../src/lib/firebase/actions";
 import {
@@ -50,9 +51,22 @@ export async function arcade() {
   const second = await act(a, "duel", { axis: "re", stake: 5000 });
   await act(b, "joinDuel", { code: second.code });
   const v = (await get(a)).live!;
-  await act(a, "answer", { challengeId: v.id, answers: [1, 2, 0] });
+  const answers = quizFor(id, v.id, 0).questions.map((x) => x.answer);
+  const partial = {
+    challengeId: v.id,
+    answers: [-1, answers[1], -1],
+    index: 2,
+  };
+  await act(b, "draft", partial);
+  await assert.rejects(act(b, "draft", { ...partial, index: 1 }));
+  await assert.rejects(
+    act(b, "draft", { ...partial, index: 3, answers: [-2, -1, -1] }),
+  );
+  await act(a, "answer", { challengeId: v.id, answers });
   await flush(roomRef(id), (await state(id, a)).room, v.until);
-  assert.equal((await get(b)).lastBattle?.score, 0);
+  assert.equal((await get(b)).lastBattle?.score, 1);
+  assert.equal((await get(a)).lastBattle?.delta.re, 25000);
+  assert.equal((await get(b)).lastBattle?.delta.re, -5000);
   assert.equal((await get(a)).battles, 2);
   console.log("PASS W2 shared quiz, one scan, gifts, concurrency and timeout");
 
@@ -78,6 +92,19 @@ export async function arcade() {
   await act(a, "cancel", { code: cancel.code });
   await assert.rejects(act(b, "buy", { code: cancel.code }));
   console.log("PASS W3 contention, 20% commission, 5% cashback, cancellation");
+
+  const roomBefore = (await state(id, a)).room;
+  const at = roomBefore.start + roomBefore.config.encounter.delay;
+  const beforeGroup = (await get(c)).balance.re;
+  const pairAt = (time: number) =>
+    action(id, b, "takeGift", { ...op(), code: gift.code }, () => time);
+  const races = await Promise.allSettled([pairAt(at), pairAt(at)]);
+  assert.equal(races.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal((await get(c)).balance.re, beforeGroup + 20000);
+  await assert.rejects(pairAt(at + 90000));
+  await pairAt(at + 180000);
+  assert.equal((await get(c)).balance.re, beforeGroup + 40000);
+  console.log("PASS X5 X6 partial scoring, team reward, duplicate, next round");
   await manage(id, "finish", op());
   const game = await create(op());
   for (const pid of [a, b])

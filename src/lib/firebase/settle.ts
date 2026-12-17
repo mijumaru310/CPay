@@ -16,9 +16,13 @@ export function finishDuel(
     n = b.live!;
   if (!m || m.id !== n?.id || m.other !== b.id || n.other !== a.id)
     throw Error("対戦情報が一致しません");
-  const quiz = quizFor(room.id, m.id, 0);
+  const quiz = quizFor(room.id, m.id, 0, !!room.config.battle.expanded);
   const scores = [m, n].map((v) =>
-    v.answers ? grade(quiz, v.answers) : { score: 0, review: [] },
+    v.answers
+      ? grade(quiz, v.answers)
+      : v.draft
+        ? grade(quiz, v.draft, true)
+        : { score: 0, review: [] },
   );
   for (const [i, p] of [a, b].entries()) {
     const v = p.live!;
@@ -32,6 +36,7 @@ export function finishDuel(
         v.name,
         m.axis,
         m.stake,
+        room.config.battle.duelGain,
       );
       p.balance = add(before, r.delta);
       p.lastBattle = r;
@@ -45,7 +50,7 @@ export function finishDuel(
         r.opponent +
         "　" +
         format(r.delta) +
-        (v.answers ? "" : "（未提出）");
+        (v.answers ? "" : v.draft ? "（自動採点）" : "（未回答）");
     }
     p.history.unshift({ before, after: p.balance, at, text, gamble: !cancel });
     p.rev++;

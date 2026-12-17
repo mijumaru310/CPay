@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { request } from "@/lib/client";
+import { useState, useRef } from "react";
 import { Button } from "./ui/button";
 import type { View, Quiz, DuelResult } from "@/lib/game/model";
 import { format, cents } from "@/lib/complex";
@@ -81,18 +82,47 @@ export function Report({ r }: { r: DuelResult }) {
 }
 export function Questions({
   quiz,
+  session,
   label,
   finish,
 }: {
   quiz: Quiz;
+  session?: { room: string; id: string; draft?: number[]; sequence?: number };
   label: string;
   finish: (answers: number[]) => void;
 }) {
-  const [answers, set] = useState([-1, -1, -1]);
+  const [answers, set] = useState(session?.draft ?? [-1, -1, -1]);
+  const seq = useRef(session?.sequence ?? 0);
+  const [notice, notify] = useState("");
+  async function select(next: number[]) {
+    set(next);
+    if (!session) return;
+    const index = ++seq.current;
+    const body = {
+      opId: crypto.randomUUID(),
+      challengeId: session.id,
+      index,
+      answers: next,
+    };
+    notify("保存中…");
+    for (let i = 0; i < 2 && seq.current === index; i++) {
+      try {
+        await request("games/" + session.room + "/draft", body, 3500);
+        if (seq.current === index) notify("選択を保存しました");
+        return;
+      } catch {
+        if (i === 1 && seq.current === index)
+          notify("保存できません。もう一度選択してください");
+      }
+    }
+  }
   return (
     <section className="box">
       <h2>出力を予想しよう</h2>
       <p>表示されたコードの出力結果を予想して選んでください。</p>
+      {session && (
+        <p role="status">時間切れでも保存済みの回答を採点します。{notice}</p>
+      )}
       {quiz.questions.map((q, i) => (
         <fieldset key={i} className="min-w-0">
           <legend>
@@ -105,7 +135,9 @@ export function Questions({
                 key={j}
                 variant={answers[i] === j ? "default" : "outline"}
                 aria-pressed={answers[i] === j}
-                onClick={() => set(answers.map((v, k) => (k === i ? j : v)))}
+                onClick={() =>
+                  void select(answers.map((v, k) => (k === i ? j : v)))
+                }
               >
                 {choice}
               </Button>
@@ -335,7 +367,15 @@ export default function Battle({
           <>
             <p>
               読み取りで双方が同時にスタート。制限時間は{arcade.duel / 1000}
-              秒、未提出は0点です。
+              秒。
+              {rules.duelGain ? (
+                <>
+                  未提出でも保存した選択を採点。勝つと掛け金の{rules.duelGain}
+                  倍が増えます。
+                </>
+              ) : (
+                "未提出は0点です。"
+              )}
             </p>
             <Button variant="outline" onClick={scan}>
               相手のQRを読む
@@ -430,7 +470,13 @@ export default function Battle({
               {left === 0
                 ? "対戦回数の上限です。"
                 : available(amount, axis)
-                  ? "最大損失 " + fee
+                  ? (versus && arcade
+                      ? "勝ち ＋" +
+                        price(axis, amount * (rules.duelGain ?? 1)) +
+                        " ／ "
+                      : "") +
+                    "最大損失 " +
+                    fee
                   : "残高に合う金額を選ぶか無料練習をお試しください。"}
             </p>
             <Button

@@ -23,6 +23,10 @@ test("W5 stake clipped independently on each axis", () => {
   assert.equal(limitStake(["", ""], 0, "200", balance), "100");
   assert.equal(limitStake(["20.51", "4", "", ""], 2, "200", balance), "79.49");
   assert.equal(limitStake(["20.51", "4", "", ""], 3, "100", balance), "8.34");
+  assert.equal(
+    limitStake(["1000.12"], 0, "1000.12333", { re: 100012, im: 0 }),
+    "1000.12",
+  );
   assert.equal(limitStake([], 0, "12.34", balance), "12.34");
   assert.equal(limitStake([], 0, "200", { re: -100, im: 0 }), "0");
 });

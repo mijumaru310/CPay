@@ -169,6 +169,11 @@ function Round({ view, now, send }: Props) {
         <p>残り時間が短いため、新しい回はありません。</p>
       ) : (
         <>
+          {t.open && (
+            <p className="text-center font-bold tabular-nums">
+              締切まであと{Math.ceil((t.close - now) / 1000)}秒
+            </p>
+          )}
           <Disc
             active={!t.open}
             landing={landing}

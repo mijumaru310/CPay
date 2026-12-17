@@ -426,7 +426,7 @@ try {
   await details.locator("summary").click();
   await log.screenshot({ path: ".local/path-replay.png" });
   await wait(projector, /たくさん移動したで賞/);
-  await wait(projector, /一発逆転賞/);
+  await wait(projector, /一度に一番増やしたで賞/);
   await checkBackground(projector, ".champions", "/victory.webp");
   await projector.screenshot({ path: ".local/results.png" });
   await wait(a, /あなたは 1 位/);
@@ -490,6 +490,7 @@ try {
     [a, b].map(async (p) => {
       await wait(p, /さんと対戦中/);
       await answer(p);
+      await wait(p, /選択を保存しました/);
       await click(p, "回答を確定する");
       await wait(p, /あなた.*問正解/);
       await click(p, "ホームへ戻る");
@@ -540,7 +541,7 @@ try {
     await click(guest, "スキップ");
     await click(guest, /ビットスロット/);
     await click(guest, "無料で回す");
-    await wait(guest, /を賭ける ・ 残り10回/);
+    await wait(guest, /を賭ける ・ 残り15回/);
     await wait(guest, /当選率 50%/);
     await guest.locator(".notice").waitFor({ state: "hidden", timeout: 7500 });
     await checkBackground(guest, ".reels", "/slot.webp");
@@ -611,7 +612,11 @@ try {
     );
     await click(b, "閉じる");
     await click(b, "ℂ Pay ホームへ戻る");
-    await click(a, "ギフト");
+    await a
+      .getByText("ペアチャレンジ", { exact: true })
+      .first()
+      .waitFor({ timeout: 65000 });
+    await click(a, "ギフトQRで参加する");
     await click(a, "ギフトQRを見せる");
     await click(b, "ギフト");
     await click(b, "相手のQRを読む");
@@ -629,7 +634,10 @@ try {
     await click(a, "届いた手紙を見る");
     await click(a, "手紙を開く");
     await click(a, "閉じる");
-    console.log("PASS: instant gift, letter and replay");
+    await wait(guest, /達成！全員に配布済み/);
+    await wait(guest, /さんがペア成立/);
+    await guest.screenshot({ path: ".local/pair.png" });
+    console.log("PASS X6: instant gift, team goal, letter and replay");
     await click(b, "カード");
     await b.locator(".skill-row").first().click();
     await wait(b, /マーケット手数料 20%/);
@@ -653,6 +661,9 @@ try {
       await re.waitFor({ state: "hidden", timeout: 8500 });
       await re.waitFor({ timeout: 22000 });
     }
+    await wait(a, /締切まであと\d+秒/);
+    await re.fill("5.123333");
+    assert.equal(await re.inputValue(), "5.12");
     await re.fill("99999999");
     assert.equal(Number(await re.inputValue()), startWheel.me.balance.re / 100);
     await re.fill("5");

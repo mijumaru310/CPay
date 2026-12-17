@@ -7,7 +7,7 @@ export default function Results({ result: r }: { result: Result }) {
   const awards = (["distance", "leap"] as const).map((key, i) => {
     const best = Math.max(0, ...r.rows.map((x) => x[key] ?? 0));
     return {
-      title: i ? "一発逆転賞" : "たくさん移動したで賞",
+      title: i ? "一度に一番増やしたで賞" : "たくさん移動したで賞",
       winners: best
         ? r.rows
             .filter((x) => x[key] === best)

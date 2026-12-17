@@ -6,6 +6,7 @@ import {
   receipt,
   roomRef,
   readRoom,
+  players,
   type Input,
 } from "./store";
 import { type Player, type Card, type Challenge } from "../game/model";
@@ -15,6 +16,7 @@ import { draw, apply, market, slotSpin } from "../game/rules";
 import { grade, publicQuiz, quizFor, resolveBattle } from "./quiz";
 import { total, phase, payout } from "../game/wheel";
 import { finishDuel, flush, due } from "./settle";
+import { encounter } from "../game/encounter";
 import { reward } from "../game/campaign";
 
 type Offer = {
@@ -96,7 +98,10 @@ export async function action(
         !["gift", "duel", "takeGift", "joinDuel", "answer"].includes(kind),
         "新しい試合でご利用ください",
       );
-    check(!me.live || kind === "answer", "対戦終了までお待ちください");
+    check(
+      !me.live || kind === "answer" || kind === "draft",
+      "対戦終了までお待ちください",
+    );
     const controlled = [
       "takeGift",
       "joinDuel",
@@ -173,6 +178,30 @@ export async function action(
       "開催時間外です",
     );
     check(!due(room, at), "精算中です。もう一度お試しください");
+    if (kind === "draft") {
+      const live = me.live;
+      check(
+        c.battle?.duelGain &&
+          live &&
+          live.id === b.challengeId &&
+          !live.answers &&
+          live.until > at,
+        "回答時間が終了しました",
+      );
+      check(
+        typeof b.index === "number" &&
+          Number.isSafeInteger(b.index) &&
+          b.index > (live.sequence ?? 0),
+        "新しい回答が保存済みです",
+      );
+      grade(quizFor(id, live.id, 0, !!c.battle.expanded), b.answers, true);
+      tx.update(people.doc(pid), {
+        "live.draft": b.answers,
+        "live.sequence": b.index,
+      });
+      return { text: "保存済み", code: "", revision: me.rev, acquired: null };
+    }
+    let spectators: Player[] = [];
     const unlist = (codes: string[]) => {
       if (room.listings?.some((x) => codes.includes(x.code)))
         tx.update(ref, {
@@ -293,6 +322,12 @@ export async function action(
           peer && offer?.mode === "gift" && peer.giftCode === b.code,
           "ギフトQRを確認してください",
         );
+        const current = encounter(room, at);
+        const pair =
+          current && !current.paired(me.name) && !current.paired(peer.name);
+        const ordinary =
+          !(me.gifts ?? []).includes(peer.id) &&
+          [me, peer].every((p) => (p.gifts?.length ?? 0) < c.social.limit);
         const amount =
           c.social.bonuses[Math.floor(rolls[0] * c.social.bonuses.length)];
         const gift = (p: Player, q: Player, i: number) => {
@@ -312,8 +347,38 @@ export async function action(
             " を受け取りました"
           );
         };
-        text = gift(me, peer, 1);
-        otherText = gift(peer, me, 3);
+        if (!pair || ordinary) {
+          text = gift(me, peer, 1);
+          otherText = gift(peer, me, 3);
+        }
+        if (pair) {
+          const { event } = current;
+          event.pairs.push({ a: me.name, b: peer.name });
+          const reached = event.pairs.length === event.target;
+          if (reached) {
+            const otherId = peer.id;
+            spectators = (await players(tx, ref)).filter(
+              (p) => p.id !== pid && p.id !== otherId,
+            );
+          }
+          tx.update(ref, { encounter: event });
+          const bonus = cents(
+            reached ? c.encounter.group : 0,
+            c.encounter.pair,
+          );
+          me.balance = add(me.balance, bonus);
+          peer.balance = add(peer.balance, bonus);
+          const describe = (name: string) =>
+            name +
+            "さんとペア成立" +
+            (reached ? "・全体目標達成" : "") +
+            " ＋" +
+            format(bonus);
+          text = [text, describe(peer.name)].filter(Boolean).join(" ／ ");
+          otherText = [otherText, describe(me.name)]
+            .filter(Boolean)
+            .join(" ／ ");
+        }
         break;
       }
       case "joinDuel": {
@@ -329,7 +394,7 @@ export async function action(
         const until = at + c.arcade.duel;
         check(until < room.end, "残り時間が足りません");
         const key = randomUUID(),
-          quiz = publicQuiz(quizFor(id, key, 0));
+          quiz = publicQuiz(quizFor(id, key, 0, !!c.battle.expanded));
         for (const [p, q] of [
           [me, peer],
           [peer, me],
@@ -363,7 +428,7 @@ export async function action(
       case "answer": {
         const v = me.live;
         check(v && peer?.live && v.until > at, "回答時間が終了しました");
-        grade(quizFor(id, v.id, 0), b.answers);
+        grade(quizFor(id, v.id, 0, !!c.battle.expanded), b.answers);
         v.answers = b.answers!;
         if (!peer.live.answers) {
           text = "回答済み・相手の回答待ち";
@@ -558,7 +623,12 @@ export async function action(
           );
         }
         const source = accept ? peer! : me;
-        const quiz = quizFor(id, source.id, source.battles ?? 0);
+        const quiz = quizFor(
+          id,
+          source.id,
+          source.battles ?? 0,
+          !!c.battle.expanded,
+        );
         check(
           b.quizId === quiz.id,
           "問題が変わりました。もう一度確認してください",
@@ -951,8 +1021,9 @@ export async function action(
     ) => {
       // Ensure a pending win can always be credited after later card effects.
       const v = p.live;
+      const gain = (v?.stake ?? 0) * (c.battle?.duelGain ?? 1);
       const upper = v
-        ? add(p.balance, v.axis === "re" ? cents(v.stake) : cents(0, v.stake))
+        ? add(p.balance, v.axis === "re" ? cents(gain) : cents(0, gain))
         : p.balance;
       if (room.deadlines?.wheel) {
         const pending = room.wheel?.bets.find((bet) => bet.name === p.name);
@@ -983,13 +1054,21 @@ export async function action(
       return entry;
     };
     const changes = [save(me, before, text, peer)];
+    for (const p of spectators) {
+      const previous = p.balance;
+      const bonus = cents(c.encounter.group);
+      p.balance = add(previous, bonus);
+      changes.push(
+        save(p, previous, "ペアチャレンジ全体目標達成 ＋" + format(bonus)),
+      );
+    }
     if (peer && otherBefore && otherText)
       changes.push(save(peer, otherBefore, otherText, me));
     tx.create(ref.collection("transactions").doc(), {
       at,
       kind,
       opId: b.opId,
-      actorIds: peer ? [pid, peer.id] : [pid],
+      actorIds: peer ? [pid, peer.id, ...spectators.map((p) => p.id)] : [pid],
       changes,
     });
     return { text, code, revision: me.rev, acquired };

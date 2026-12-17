@@ -78,7 +78,12 @@ export default function Slot({
               );
             })}
           </div>
-          <h3>掛け金 ・ 虚部の{100 / s.divisor}%まで</h3>
+          <h3>
+            掛け金 ・{" "}
+            {s.divisor === 1
+              ? "虚部の残高まで"
+              : "虚部の" + 100 / s.divisor + "%まで"}
+          </h3>
           <div className="grid grid-cols-3 gap-2">
             {s.stakes.map((v) => (
               <Button

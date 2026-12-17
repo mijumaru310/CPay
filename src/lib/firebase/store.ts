@@ -346,6 +346,7 @@ async function project(
       : {
           ...room,
           published: null,
+          encounter: undefined,
           landing: undefined,
           wheel: undefined,
           lastWheel: undefined,
@@ -355,7 +356,14 @@ async function project(
     me,
     quiz:
       me && room.status === "RUNNING" && room.config.battle
-        ? publicQuiz(quizFor(room.id, pid, me.battles ?? 0))
+        ? publicQuiz(
+            quizFor(
+              room.id,
+              pid,
+              me.battles ?? 0,
+              !!room.config.battle.expanded,
+            ),
+          )
         : undefined,
     now: Date.now(),
   };

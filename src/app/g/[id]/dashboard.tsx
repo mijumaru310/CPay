@@ -1,4 +1,5 @@
 "use client";
+import Encounter from "@/components/encounter";
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
@@ -173,6 +174,7 @@ export default function Dashboard({
         ) : (
           <Questions
             key={duel.id}
+            session={c.battle.duelGain ? { room: r.id, ...duel } : undefined}
             quiz={duel.quiz}
             label="回答を確定する"
             finish={(answers) =>
@@ -204,6 +206,12 @@ export default function Dashboard({
     );
   return (
     <>
+      <Encounter
+        room={r}
+        now={now}
+        name={p.name}
+        open={tab === "友達" || tab === "支払う" ? undefined : () => go("友達")}
+      />
       <Tour replay={tour} done={() => setTour(false)} />
       <div className="box summary" data-tour="balance">
         <div className="flex justify-between text-sm">
@@ -848,7 +856,7 @@ export default function Dashboard({
         <section className="box">
           <h2>ギフト交換</h2>
           <p>
-            どちらかがQRを読むと2人にカード1枚と虚数が届きます。同じ相手とは1回。受取済み{" "}
+            通常ギフトはどちらかがQRを読むと2人にカード1枚と虚数が届きます。同じ相手とは1回。受取済み{" "}
             {p.gifts?.length ?? 0}/{c.social.limit}組
           </p>
           {p.giftCode ? (

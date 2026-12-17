@@ -46,6 +46,8 @@ export type Live = {
   stake: number;
   axis: "re" | "im";
   answers?: number[];
+  draft?: number[];
+  sequence?: number;
 };
 export type Player = {
   duelResult?: string;
@@ -105,6 +107,11 @@ export type Result = {
   rows: Standing[];
 };
 export type Room = {
+  encounter?: {
+    index: number;
+    target: number;
+    pairs: { a: string; b: string }[];
+  };
   wheel?: {
     round: number;
     bets: { name: string; stakes: Balance[] }[];

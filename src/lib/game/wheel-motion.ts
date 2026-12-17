@@ -36,8 +36,9 @@ export function limitStake(
   raw: string,
   balance: Balance,
 ) {
+  raw = raw.replace(/^(\d*\.\d{2})\d+$/, "$1");
   const value = units(raw);
-  if (Number.isNaN(value)) return raw;
+  if (Number.isNaN(value)) return raw === "." ? raw : (inputs[k] ?? "");
   let available = Math.max(0, k % 2 ? balance.im : balance.re);
   for (let j = k % 2; j < inputs.length; j += 2) {
     if (j !== k) available = Math.max(0, available - (units(inputs[j]) || 0));

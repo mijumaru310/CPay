@@ -97,6 +97,24 @@ function Basics({ c }: { c: Config }) {
           "%。"
         : "売る人は「受け取る」からカードのQRを表示。買う人は「支払う」で読み、金額を確認します。「友達」から専用QRで登録すると特典があります。",
     ],
+    ...(c.encounter
+      ? [
+          [
+            "ペアチャレンジ",
+            "開始" +
+              c.encounter.delay / 1000 +
+              "秒後から" +
+              c.encounter.period / 1000 +
+              "秒ごとに" +
+              c.encounter.duration / 1000 +
+              "秒間。近くの人とギフトQRを読むと各自＋" +
+              c.encounter.pair / 100 +
+              "i円。毎回1人1組、通常ギフトの上限や以前の相手は問いません。目標達成時は全員＋" +
+              c.encounter.group / 100 +
+              "円。",
+          ],
+        ]
+      : []),
     ...(c.slot
       ? [
           [
@@ -119,7 +137,13 @@ function Basics({ c }: { c: Config }) {
       ? [
           [
             "コードバトル",
-            "JavaScript・Python・C・Java・Go・Rust・Ruby・TypeScript の出力を3問予想。CPUか相手と正解数で競い、勝敗で掛け金分が増減します。同点は増減なし。本番は" +
+            "さまざまな言語のコードの出力を3問予想。CPUか相手と正解数で競い、CPU戦は勝敗で掛け金分が増減します。" +
+              (c.battle.duelGain
+                ? "QR戦は勝てば掛け金の" +
+                  c.battle.duelGain +
+                  "倍増加、負ければ掛け金分減少。時間切れは保存分を採点。"
+                : "") +
+              "同点は増減なし。本番は" +
               c.battle.limit +
               "戦まで。無料練習は何度でもできます。",
           ],

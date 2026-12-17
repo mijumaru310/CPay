@@ -1,4 +1,5 @@
 "use client";
+import Encounter from "@/components/encounter";
 import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
@@ -87,6 +88,7 @@ export default function Display() {
               <p>参加者 {r.count} 人</p>
               <p>取引 {data.sales} 件</p>
             </div>
+            <Encounter room={r} now={now} />
             {m && data.notices.length > 0 && (
               <div
                 aria-live="polite"
