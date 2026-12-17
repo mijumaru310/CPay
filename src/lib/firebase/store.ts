@@ -346,6 +346,7 @@ async function project(
       : {
           ...room,
           published: null,
+          landing: undefined,
           wheel: undefined,
           lastWheel: undefined,
           listings: undefined,

@@ -317,11 +317,30 @@ export default function Dashboard({
           )}
           {arcade && (
             <button
-              className="battle-link"
-              style={{ background: "#50268a" }}
+              className="battle-link wheel-link"
               onClick={() => go("ルーレット")}
             >
-              <span className="text-3xl">◉</span>
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 32 32"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="16"
+                  cy="17"
+                  r="13"
+                  stroke="#ffe2a0"
+                  strokeWidth="2"
+                />
+                <path d="M16 17 9 10a10 10 0 0 1 14 0Z" fill="#ff8197" />
+                <path d="M16 17 23 10a10 10 0 0 1 0 14Z" fill="#75dfff" />
+                <path d="M16 17 23 24a10 10 0 0 1-14 0Z" fill="#5fe1bb" />
+                <path d="M16 17 9 24a10 10 0 0 1 0-14Z" fill="#be9bff" />
+                <circle cx="16" cy="17" r="3" fill="white" />
+                <path d="M12 1h8l-4 8z" fill="#ffdf7a" />
+              </svg>
               <span>
                 <strong>みんなのルーレット</strong>
                 <small>{arcade.labels.join(" ・ ")} から選ぶ</small>

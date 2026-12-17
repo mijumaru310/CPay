@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { request, RequestError, message, roomPath } from "@/lib/client";
+import { phase } from "@/lib/game/wheel";
 import { type View } from "@/lib/game/model";
 import { format, magnitude, cents, shortage } from "@/lib/complex";
 import { Reveal, Splash } from "@/components/reveal";
@@ -65,6 +66,12 @@ export default function Wallet({ id }: { id: string }) {
       play("victory");
     }
     polling.current = data.me?.matchCode || data.me?.live ? 650 : 2400;
+    if (data.me && data.room.status === "RUNNING" && data.room.config.arcade) {
+      const t = phase(data.room, data.now);
+      const next = t.open ? t.close : t.draw;
+      if (t.valid && next > data.now)
+        polling.current = Math.min(polling.current, next - data.now + 80);
+    }
     update(data);
   }, [root, notify]);
   const dispatch = useCallback(

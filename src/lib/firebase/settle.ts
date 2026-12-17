@@ -1,7 +1,7 @@
 import type { Player, Room } from "../game/model";
 import { randomInt } from "node:crypto";
-import { total, phase } from "../game/wheel";
-import { add, format, scale } from "../complex";
+import { payout, total, phase } from "../game/wheel";
+import { add, format } from "../complex";
 import { grade, quizFor, resolveBattle } from "./quiz";
 import type { DocumentReference, Transaction } from "firebase-admin/firestore";
 
@@ -53,6 +53,18 @@ export function finishDuel(
   }
   delete room.deadlines![m.id];
 }
+function needsLanding(room: Room, now: number) {
+  if (!room.config.arcade) return false;
+  const t = phase(room, now);
+  return (
+    t.valid && now >= t.close && now < t.draw && room.landing?.round !== t.index
+  );
+}
+function winnerFor(room: Room, round: number) {
+  return room.landing?.round === round
+    ? room.landing.winner
+    : randomInt(room.config.arcade.labels.length);
+}
 export function due(r: Room, now: number) {
   if (Object.values(r.deadlines ?? {}).some((t) => t <= now)) return true;
   if (!r.config.arcade) return false;
@@ -87,13 +99,13 @@ export function settle(
     deadline = r.deadlines?.wheel;
   if (w && deadline && (ending || now >= deadline)) {
     const labels = r.config.arcade.labels;
-    const winner = now >= deadline ? randomInt(labels.length) : null;
+    const winner = now >= deadline ? winnerFor(r, w.round) : null;
     for (const bet of w.bets) {
       const p = all.find((x) => x.name === bet.name)!;
       const amount =
         winner === null
           ? total(bet.stakes)
-          : scale(bet.stakes[winner], labels.length);
+          : payout(r.config.arcade, bet.stakes[winner], winner);
       const before = p.balance;
       p.balance = add(before, amount);
       const text =
@@ -128,7 +140,7 @@ export function settle(
   if (!ending && r.config.arcade) {
     const t = phase(r, now);
     if (t.valid && now >= t.draw && r.wheel?.round !== t.index) {
-      const winner = randomInt(r.config.arcade.labels.length);
+      const winner = winnerFor(r, t.index);
       tx.update(ref, {
         wheel: { round: t.index, bets: [], winner },
         lastWheel: { round: t.index, winner },
@@ -138,21 +150,31 @@ export function settle(
   tx.update(ref, { deadlines: r.deadlines ?? {} });
 }
 export async function flush(ref: DocumentReference, r: Room, now: number) {
-  if (r.status !== "RUNNING" || !due(r, now) || now >= r.end) return false;
+  if (
+    r.status !== "RUNNING" ||
+    (!due(r, now) && !needsLanding(r, now)) ||
+    now >= r.end
+  )
+    return false;
   await ref.firestore.runTransaction(async (tx) => {
     const room = (await tx.get(ref)).data() as Room;
-    if (
-      !room ||
-      room.deleting ||
-      room.status !== "RUNNING" ||
-      !due(room, now) ||
-      now >= room.end
-    )
+    if (!room || room.deleting || room.status !== "RUNNING" || now >= room.end)
       return;
-    const all = (await tx.get(ref.collection("players"))).docs.map(
-      (d) => d.data() as Player,
-    );
-    settle(tx, ref, room, all, now);
+    const prepare = needsLanding(room, now);
+    const expired = due(room, now);
+    if (!prepare && !expired) return;
+    const all = expired
+      ? (await tx.get(ref.collection("players"))).docs.map(
+          (d) => d.data() as Player,
+        )
+      : [];
+    if (prepare) {
+      const t = phase(room, now);
+      tx.update(ref, {
+        landing: { round: t.index, winner: winnerFor(room, t.index) },
+      });
+    }
+    if (expired) settle(tx, ref, room, all, now);
   });
   return true;
 }

@@ -2,17 +2,19 @@ import type { Balance } from "@/lib/complex";
 export default function Plane({
   points,
   trail = false,
+  scalePoints = points,
   target,
   justRange,
   size = 200,
 }: {
   points: Balance[];
   trail?: boolean;
+  scalePoints?: Balance[];
   target?: number;
   justRange?: number;
   size?: number;
 }) {
-  const extent = Math.max(1, ...points.map((z) => Math.hypot(z.re, z.im)));
+  const extent = Math.max(1, ...scalePoints.map((z) => Math.hypot(z.re, z.im)));
   const x = (d: number) => 85 * Math.cos((d * Math.PI) / 180),
     y = (d: number) => -85 * Math.sin((d * Math.PI) / 180);
   return (
@@ -89,7 +91,7 @@ export default function Plane({
           b = (-76 * z.im) / extent;
         return (
           <g key={i}>
-            {points.length === 1 && (
+            {!trail && points.length === 1 && (
               <line
                 x1="0"
                 y1="0"

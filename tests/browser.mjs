@@ -407,6 +407,24 @@ try {
   await click(admin, "結果を公開");
   await wait(projector, /優勝/);
   await wait(a, "残高の軌跡");
+  const log = a.locator(".path-log");
+  assert.ok((await log.locator("svg").boundingBox()).width > 240);
+  const details = log.locator("details");
+  assert.equal(await details.evaluate((d) => d.open), false);
+  await click(a, "軌跡を再生");
+  await click(a, "一時停止");
+  await click(a, "最初へ");
+  await click(a, "軌跡を再生");
+  await a.waitForFunction(
+    () => +document.querySelector(".path-log input").value >= 1,
+  );
+  await click(a, "一時停止");
+  await click(a, "続きから再生");
+  await log.getByRole("button", { name: "軌跡を再生" }).waitFor();
+  await details.locator("summary").click();
+  assert.ok(await details.evaluate((d) => d.open));
+  await details.locator("summary").click();
+  await log.screenshot({ path: ".local/path-replay.png" });
   await wait(projector, /たくさん移動したで賞/);
   await wait(projector, /一発逆転賞/);
   await checkBackground(projector, ".champions", "/victory.webp");
@@ -622,15 +640,53 @@ try {
     await click(a, /で即購入/);
     await wait(a, /れんさんから .*を受け取りました/);
     await click(a, "ホーム");
+    await a.emulateMedia({ reducedMotion: "no-preference" });
     await click(a, /みんなのルーレット/);
     const re = a.getByLabel("1の実部", { exact: true });
     await re.waitFor({ timeout: 22000 });
+    const loadRound = async () =>
+      await (
+        await a.request.get(base + "/api/games/" + restartedId + "/state")
+      ).json();
+    const startWheel = await loadRound();
+    if ((startWheel.now - startWheel.room.start) % 60000 > 39000) {
+      await re.waitFor({ state: "hidden", timeout: 8500 });
+      await re.waitFor({ timeout: 22000 });
+    }
+    await re.fill("99999999");
+    assert.equal(Number(await re.inputValue()), startWheel.me.balance.re / 100);
     await re.fill("5");
+    const negativeI = a.getByLabel("−iの実部", { exact: true });
+    await negativeI.fill("100");
+    await wait(a, /払戻 −500i円/);
+    await negativeI.fill("");
     await a.getByLabel("iの虚部", { exact: true }).fill("10");
     await click(a, /円を賭ける/);
     await wait(a, /あおいさん.*5円/);
     await a.screenshot({ path: ".local/wheel.png", fullPage: true });
-    console.log("PASS market and wheel UI");
+    const disc = a.locator(".wheel-disc");
+    await a
+      .locator(".wheel-stage")
+      .screenshot({ path: ".local/wheel-stage.png" });
+    await a
+      .locator(".wheel-stage")
+      .getByText("回転中")
+      .waitFor({ timeout: 50000 });
+    const rotating = await loadRound();
+    assert.equal(rotating.room.wheel.winner, undefined);
+    assert.equal(rotating.room.landing.round, rotating.room.wheel.round);
+    await a.locator(".wheel-stage").getByText(/^当選/).waitFor();
+    const rotation = () =>
+      disc.evaluate((el) => el.style.getPropertyValue("--turn"));
+    const stopped = await rotation();
+    const result = (await loadRound()).room.wheel.winner;
+    assert.equal(result, rotating.room.landing.winner);
+    assert.equal((parseFloat(stopped) + [1, 0, 3, 2][result] * 90) % 360, 0);
+    await a.waitForTimeout(2700);
+    assert.equal(await rotation(), stopped);
+    console.log(
+      "PASS W5 W6 market, stake clipping, prefetch, stable landing and history replay",
+    );
   }
 } catch (e) {
   for (const p of pages)

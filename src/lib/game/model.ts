@@ -110,6 +110,7 @@ export type Room = {
     bets: { name: string; stakes: Balance[] }[];
     winner?: number;
   };
+  landing?: { round: number; winner: number };
   lastWheel?: { round: number; winner: number };
   listings?: { code: string; name: string; skill: Skill }[];
   deadlines?: Record<string, number>;

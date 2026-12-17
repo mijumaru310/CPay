@@ -95,7 +95,7 @@ export async function arcade() {
   const betAt = (ms: number, input = bet) =>
     action(game.id, a, "bet", input, () => room.start + ms);
   const initial = (await state(game.id, a)).me!.balance;
-  await assert.rejects(betAt(45000));
+
   await assert.rejects(
     betAt(1, { ...bet, stakes: [{ re: -1, im: 0 }, ...stakes.slice(1)] }),
   );
@@ -103,13 +103,25 @@ export async function arcade() {
   await betAt(44499);
   const open = (await state(game.id, b)).room;
   assert.deepEqual(open.wheel?.bets, [{ name: a.slice(0, 5), stakes }]);
-  const close = () => flush(roomRef(game.id), open, room.start + 55000);
+  assert.equal(open.landing, undefined);
+  const prepare = () => flush(roomRef(game.id), open, room.start + 45000);
+  await Promise.all([prepare(), prepare()]);
+  await assert.rejects(betAt(45000, { ...bet, ...op() }));
+  await assert.rejects(betAt(44999, { ...bet, ...op() }));
+  const prepared = (await state(game.id, b)).room;
+  assert.equal(prepared.landing?.round, 0);
+  assert.equal(prepared.wheel?.winner, undefined);
+  assert.equal((await state(game.id, a)).me!.history.length, 2);
+  const close = () => flush(roomRef(game.id), prepared, room.start + 50000);
   await Promise.all([close(), close()]);
   const settled = await state(game.id, a),
     win = settled.room.wheel!.winner!;
+  assert.equal(win, prepared.landing!.winner);
+  assert.equal(settled.room.config.arcade.multiplier, 5);
+  const { re, im } = stakes[win];
   assert.deepEqual(settled.me!.balance, {
-    re: initial.re - 36000 + 4 * stakes[win].re,
-    im: initial.im - 15000 + 4 * stakes[win].im,
+    re: initial.re - 36000 + 5 * [re, -im, -re, im][win],
+    im: initial.im - 15000 + 5 * [im, re, -im, -re][win],
   });
   assert.equal(settled.me!.history.length, 3);
   const ssr = await create(op());

@@ -13,7 +13,7 @@ import { add, cents, format, pay, scale } from "../complex";
 import { type Skill } from "../../config/skills";
 import { draw, apply, market, slotSpin } from "../game/rules";
 import { grade, publicQuiz, quizFor, resolveBattle } from "./quiz";
-import { total, phase } from "../game/wheel";
+import { total, phase, payout } from "../game/wheel";
 import { finishDuel, flush, due } from "./settle";
 import { reward } from "../game/campaign";
 
@@ -206,7 +206,13 @@ export async function action(
         check(c.arcade, "新しい試合でご利用ください");
         const t = phase(room, at),
           n = c.arcade.labels.length;
-        check(t.open && b.index === t.index, "この回の受付は終了しました");
+        check(
+          t.open &&
+            b.index === t.index &&
+            (room.landing?.round ?? -1) < t.index &&
+            (room.lastWheel?.round ?? -1) < t.index,
+          "この回の受付は終了しました",
+        );
         check(
           Array.isArray(b.stakes) && b.stakes.length === n,
           "掛け先を確認してください",
@@ -230,8 +236,9 @@ export async function action(
         if (existing)
           existing.stakes = existing.stakes.map((s, i) => add(s, stakes[i]));
         else bets.push({ name: me.name, stakes });
-        for (const s of existing?.stakes ?? stakes)
-          add(me.balance, scale(s, n));
+        (existing?.stakes ?? stakes).forEach((s, i) =>
+          add(me.balance, payout(c.arcade, s, i)),
+        );
         tx.update(ref, {
           wheel: { round: t.index, bets },
           deadlines: { ...room.deadlines, wheel: t.draw },
@@ -950,8 +957,11 @@ export async function action(
       if (room.deadlines?.wheel) {
         const pending = room.wheel?.bets.find((bet) => bet.name === p.name);
         if (pending)
-          for (const stake of pending.stakes)
-            add(upper, scale(stake, c.arcade.labels.length));
+          pending.stakes.forEach((stake, i) => {
+            const amount = payout(c.arcade, stake, i);
+            add(upper, amount);
+            if (v) add(p.balance, amount);
+          });
       }
       p.rev++;
       const entry = {
