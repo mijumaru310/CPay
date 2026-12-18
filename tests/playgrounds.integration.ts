@@ -20,6 +20,10 @@ export async function playgrounds() {
     b = token();
   await join(id, a, { ...op(), nickname: "A" });
   await join(id, b, { ...op(), nickname: "B" });
+  await roomRef(id).update({
+    "config.arcade": null,
+    "config.version": "0.7.0",
+  });
   await manage(id, "start", op());
   const read = async (p = a) => (await state(id, p)).me!;
   const act = (p: string, k: string, v: Partial<Input> = {}) =>
@@ -32,13 +36,13 @@ export async function playgrounds() {
   assert.deepEqual(await act(visitor, "spin", free), spin);
   await assert.rejects(act(visitor, "spin", { index: 0, stake: 0 }));
   assert.ok(game.slot.free.includes((await read(visitor)).balance.im));
-  await assert.rejects(act(visitor, "spin", { index: 1, stake: 20000 }));
+  await assert.rejects(act(visitor, "spin", { index: 1, stake: 100000 }));
   await roomRef(id)
     .collection("players")
     .doc(visitor)
     .update({ balance: yen(1000, 2000) });
   for (let index = 1; index <= game.slot.limit; index++)
-    await act(visitor, "spin", { index, stake: 5000 });
+    await act(visitor, "spin", { index, stake: index === 1 ? 100000 : 5000 });
   await assert.rejects(
     act(visitor, "spin", { index: game.slot.limit + 1, stake: 5000 }),
     /上限/,

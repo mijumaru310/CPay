@@ -88,9 +88,36 @@ function Basics({ c }: { c: Config }) {
           : ""),
     ],
     [
-      "カードの売買と友達",
-      "売る人は「受け取る」からカードのQRを表示。買う人は「支払う」で読み、金額を確認します。「友達」から専用QRで登録すると特典があります。",
+      "カードの売買",
+      c.arcade
+        ? "直接QRは読み取りで即決済。購入側に" +
+          c.arcade.cashback * 100 +
+          "%還元。マーケットは売り手負担の手数料" +
+          c.arcade.fee * 100 +
+          "%。"
+        : "売る人は「受け取る」からカードのQRを表示。買う人は「支払う」で読み、金額を確認します。「友達」から専用QRで登録すると特典があります。",
     ],
+    ...(c.encounter
+      ? [
+          [
+            "ペアチャレンジ",
+            "開始" +
+              c.encounter.delay / 1000 +
+              "秒後から" +
+              c.encounter.period / 1000 +
+              "秒ごとに" +
+              c.encounter.duration / 1000 +
+              "秒間。近くの人とギフトQRを読むと各自＋" +
+              c.encounter.pair / 100 +
+              (c.encounter.points ? "pt" : "i円") +
+              "。毎回1人1組、通常ギフトの上限や以前の相手は問いません。目標達成時は全員＋" +
+              c.encounter.group / 100 +
+              (c.encounter.points
+                ? "pt。絶対値が大きい成分を同じ向きに伸ばします。同じなら実部を優先します。"
+                : "円。"),
+          ],
+        ]
+      : []),
     ...(c.slot
       ? [
           [
@@ -113,12 +140,39 @@ function Basics({ c }: { c: Config }) {
       ? [
           [
             "コードバトル",
-            "JavaScript・Python・C・Java・Go・Rust・Ruby・TypeScript の出力を3問予想。CPUか友達と正解数で競い、勝敗で掛け金分が増減します。同点は増減なし。本番は" +
+            "さまざまな言語のコードの出力を3問予想。CPUか相手と正解数で競い、CPU戦は勝敗で掛け金分が増減します。" +
+              (c.battle.duelGain
+                ? "QR戦は勝てば掛け金の" +
+                  c.battle.duelGain +
+                  "倍増加、負ければ掛け金分減少。時間切れは保存分を採点。"
+                : "") +
+              "同点は増減なし。本番は" +
               c.battle.limit +
               "戦まで。無料練習は何度でもできます。",
           ],
         ]
       : []),
+    ...(c.arcade
+      ? [
+          [
+            "ギフトと対戦",
+            "QRを読むだけでギフト交換または同時対戦。対戦は相手が指定した掛け金で" +
+              c.arcade.duel / 1000 +
+              "秒間。",
+          ],
+        ]
+      : c.social
+        ? [
+            [
+              "友達との協力",
+              "友達に合図を送り、" +
+                c.social.ttl / 1000 +
+                "秒以内に応えると2人に同じ金額と、それぞれランダムなカードが届きます。同じ相手とは1回、合計" +
+                c.social.limit +
+                "組まで。ほしい物は友達だけに共有されます。",
+            ],
+          ]
+        : []),
     [
       "動けなくなったら",
       "「その他」で緊急回転の条件を確認。自己破産は" +
@@ -127,7 +181,10 @@ function Basics({ c }: { c: Config }) {
         format(c.bankruptcy.balance) +
         "と新しい" +
         c.bankruptcy.cards +
-        "枚に戻ります。各機能の使用回数は戻りません。",
+        "枚に戻ります。" +
+        (c.bankruptcy.resetActions
+          ? "売買・ガチャなどの利用枠が戻ります。市場・ギフトと履歴は残ります。"
+          : "各機能の使用回数は戻りません。"),
     ],
   ];
   return (
@@ -186,6 +243,9 @@ export function Outlook({
         const m = r && view ? market(after, r.start, r.end, view.now, c) : null;
         return (
           <div key={i}>
+            <Plane points={[z, after]} trail size={154} />
+            <small>青・使用前 {format(z)} → 赤・使用後</small>
+            <br />
             <strong>
               {prob < 1 ? Math.round(prob * 100) + "%　" : ""}
               {format(after)}
@@ -249,7 +309,10 @@ function Sheet({
 }) {
   const c = view?.room.config ?? game,
     z = view?.me?.balance ?? c.initial;
-  const ids = Object.keys(c.skills) as Skill[];
+  const order = { N: 0, R: 1, SSR: 2 };
+  const ids = (Object.keys(c.skills) as Skill[]).sort(
+    (a, b) => order[c.skills[a].rarity] - order[c.skills[b].rarity],
+  );
   const ref = useRef<HTMLDialogElement>(null),
     body = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState(start),

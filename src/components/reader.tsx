@@ -100,14 +100,12 @@ export default function Reader({
     scan(false);
     show("");
     setOffer(undefined);
-    const prefix =
-      location.origin +
-      "/g/" +
-      room.id +
-      "#" +
-      (friend ? "friend" : "pay") +
-      "=";
-    const value = (raw.startsWith(prefix) ? raw.slice(prefix.length) : raw)
+    const prefix = location.origin + "/g/" + room.id + "#";
+    const value = (
+      raw.startsWith(prefix)
+        ? raw.slice(prefix.length).replace(/^(pay|gift|duel|friend)=/, "")
+        : raw
+    )
       .trim()
       .toUpperCase();
     if (!/^[A-F0-9]{12}$/.test(value)) {
@@ -117,10 +115,22 @@ export default function Reader({
       return;
     }
     try {
-      const info = await request<{ name: string; skill: Skill | null }>(
-        "games/" + room.id + "/lookup",
-        { code: value },
-      );
+      const info = await request<{
+        mode?: string;
+        name: string;
+        skill: Skill | null;
+      }>("games/" + room.id + "/lookup", { code: value });
+      if (room.config.arcade) {
+        submit(
+          info.mode === "gift"
+            ? "takeGift"
+            : info.mode === "duel"
+              ? "joinDuel"
+              : "buy",
+          value,
+        );
+        return;
+      }
       if (Boolean(info.skill) === friend) {
         show("QRの種類が違います");
         return;
@@ -134,7 +144,26 @@ export default function Reader({
   const reason = skill && shortage(me!.balance, skill.trade);
   return (
     <div className="box">
-      <h2>{friend ? "友達に申請する" : "支払う"}</h2>
+      <h2>
+        {room.config.arcade
+          ? "QRを読み取る"
+          : friend
+            ? "友達に申請する"
+            : "支払う"}
+      </h2>
+      {room.config.arcade ? (
+        <p className="market-preview">
+          購入するカードのQRコードを読み取ると即支払い（
+          {room.config.arcade.cashback * 100}
+          %還元）。対戦は相手の掛け金で即開始、ギフトは即受取です。金額を相手の画面で先に確認してください。
+        </p>
+      ) : (
+        !friend && (
+          <p className="market-preview">
+            売る人に「受け取る」で購入するカードのQRコードを表示してもらい、下の「QRを読み取る」でスキャンしてください。カード名と金額を確認してから支払います。
+          </p>
+        )
+      )}
       {camera ? (
         <Camera
           read={read}
@@ -171,7 +200,9 @@ export default function Reader({
             setOffer(undefined);
           }}
         />
-        <Button variant="outline">確認</Button>
+        <Button variant="outline">
+          {room.config.arcade ? "実行" : "確認"}
+        </Button>
       </form>
       {error && <p role="alert">{error}</p>}
       {offer && (

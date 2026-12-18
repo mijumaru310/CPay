@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { request, RequestError, message, roomPath } from "@/lib/client";
+import { phase } from "@/lib/game/wheel";
 import { type View } from "@/lib/game/model";
 import { format, magnitude, cents, shortage } from "@/lib/complex";
 import { Reveal, Splash } from "@/components/reveal";
@@ -10,11 +11,13 @@ import type { Skill } from "@/config/skills";
 import Dashboard from "./dashboard";
 import Guide from "@/components/guide";
 import Lobby from "@/components/lobby";
-import Results from "@/components/results";
+import PathLog from "@/components/path-log";
+import Results, { Ceremony } from "@/components/results";
 
 export default function Wallet({ id }: { id: string }) {
   const root = "games/" + id + "/",
     key = "pending-" + id;
+  const [unavailable, setUnavailable] = useState(false);
   const [view, update] = useState<View>(),
     [notice, setNotice] = useState({ text: "" }),
     [busy, lock] = useState(false),
@@ -25,6 +28,8 @@ export default function Wallet({ id }: { id: string }) {
     axis?: "re" | "im";
     id: string;
   }>();
+  const [closed, dismiss] = useState("");
+  const [homeKey, goHome] = useState(0);
   const [sound, setSound] = useState(true);
   const announced = useRef(false);
   const note = notice.text;
@@ -34,6 +39,7 @@ export default function Wallet({ id }: { id: string }) {
     const timer = setTimeout(() => setNotice({ text: "" }), 5000);
     return () => clearTimeout(timer);
   }, [notice, busy]);
+  const polling = useRef(2400);
   const sending = useRef(false),
     sequence = useRef(0),
     seen = useRef(-1);
@@ -55,9 +61,24 @@ export default function Wallet({ id }: { id: string }) {
         notify(data.me.history[0]?.text ?? "");
       seen.current = data.me.rev;
     }
-    if (data.room.published && !announced.current) {
+    if (
+      (data.award?.stage === 3 || data.room.published) &&
+      !announced.current
+    ) {
       announced.current = true;
       play("victory");
+    }
+    polling.current =
+      data.room.status === "FINISHED" && !data.room.published
+        ? 850
+        : data.me?.matchCode || data.me?.live
+          ? 650
+          : 2400;
+    if (data.me && data.room.status === "RUNNING" && data.room.config.arcade) {
+      const t = phase(data.room, data.now);
+      const next = t.open ? t.close : t.draw;
+      if (t.valid && next > data.now)
+        polling.current = Math.min(polling.current, next - data.now + 80);
     }
     update(data);
   }, [root, notify]);
@@ -134,10 +155,19 @@ export default function Wallet({ id }: { id: string }) {
         if (sessionStorage.getItem(key)) await dispatch();
         else if (!sending.current) await refresh();
       } catch (e) {
+        if (
+          e instanceof RequestError &&
+          (e.status === 404 || e.status === 410)
+        ) {
+          stopped = true;
+          update(undefined);
+          setUnavailable(true);
+          return;
+        }
         notify(message(e));
       } finally {
         running = false;
-        if (!stopped) timer = window.setTimeout(poll, 2400);
+        if (!stopped) timer = window.setTimeout(poll, polling.current);
       }
     }
     const settings = window.setTimeout(() => setSound(soundOn()), 0);
@@ -152,6 +182,17 @@ export default function Wallet({ id }: { id: string }) {
       document.removeEventListener("visibilitychange", poll);
     };
   }, [key, root, refresh, dispatch, notify]);
+  if (unavailable)
+    return (
+      <main className="mx-auto max-w-lg p-6">
+        <section className="box">
+          <h1>この試合は利用できません</h1>
+          <p>
+            試合が削除されたか、参加リンクが無効です。主催者に新しい参加QRを確認してください。
+          </p>
+        </section>
+      </main>
+    );
   const me = view?.me,
     r = view?.room;
   const cost = r?.config.draw.cost ?? 0;
@@ -159,10 +200,13 @@ export default function Wallet({ id }: { id: string }) {
   const left = Math.max(0, (r?.config.draw.limit ?? 0) - (me?.draws ?? 0));
   return (
     <main className="wallet" onClickCapture={prepareSound}>
-      <Splash />
+      <Splash
+        key={me && r?.status === "RUNNING" ? "start" : "open"}
+        start={!!me && r?.status === "RUNNING"}
+      />
       {acquired && r?.status === "RUNNING" && (
         <Reveal
-          key={acquired.id}
+          pullId={acquired.id}
           skill={acquired.skill}
           silent={acquired.silent}
           again={
@@ -170,14 +214,15 @@ export default function Wallet({ id }: { id: string }) {
               ? {
                   left,
                   cost: format(fee),
+                  balance: format(me.balance),
                   reason: busy
-                    ? "残高を確認中"
+                    ? "抽選結果を確認中…"
                     : !left
                       ? "上限に達しました"
                       : shortage(me.balance, fee) || "",
                   draw: () => {
                     if (!busy && left && !shortage(me.balance, fee)) {
-                      reveal(undefined);
+                      notify("");
                       void dispatch("draw", { axis: acquired.axis });
                     }
                   },
@@ -189,7 +234,22 @@ export default function Wallet({ id }: { id: string }) {
         />
       )}
       <header className="brand">
-        <b>ℂ Pay</b>
+        {me && r?.status === "RUNNING" ? (
+          <button
+            className="min-h-11 cursor-pointer"
+            type="button"
+            aria-label="ℂ Pay ホームへ戻る"
+            onClick={() => {
+              dismiss(me?.duelResult ?? "");
+              goHome((n) => n + 1);
+              window.scrollTo(0, 0);
+            }}
+          >
+            <b>ℂ Pay</b>
+          </button>
+        ) : (
+          <b>ℂ Pay</b>
+        )}
         <span>{me?.name || "ゲーム内通貨"}</span>
         <Guide view={view} compact />
         <button
@@ -267,6 +327,8 @@ export default function Wallet({ id }: { id: string }) {
           </form>
         ) : r.status === "WAITING" ? (
           <Lobby name={me.name} room={r} />
+        ) : view.award ? (
+          <Ceremony key={view.award.stage} award={view.award} />
         ) : r.status === "FINISHED" ? (
           <section className="box">
             <h1>試合終了</h1>
@@ -286,9 +348,16 @@ export default function Wallet({ id }: { id: string }) {
             ) : (
               <p>順位の発表をお待ちください。</p>
             )}
+            <PathLog p={me} />
           </section>
         ) : (
-          <Dashboard view={view} send={dispatch} />
+          <Dashboard
+            closed={closed}
+            dismiss={dismiss}
+            key={homeKey}
+            view={view}
+            send={dispatch}
+          />
         )}
       </fieldset>
     </main>

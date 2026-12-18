@@ -8,6 +8,7 @@ test("V2 questions, multi-language coverage, and tie", () => {
   const langs = new Set<string>();
   for (let i = 0; i < 200; i++) {
     const q = quizFor("room", "player", i);
+    assert.deepEqual(quizFor("room", "player", i), q);
     for (const question of q.questions) {
       assert.equal(new Set(question.choices).size, 3);
       if (question.lang) langs.add(question.lang);
@@ -23,7 +24,7 @@ test("V2 questions, multi-language coverage, and tie", () => {
     );
     assert.throws(() => grade(q, [0, 0, 3]));
   }
-  assert.ok(langs.size >= 6);
+  assert.ok(langs.size >= 15);
 });
 test("V3 sorting does not change item identity", () => {
   const cards = [
@@ -59,9 +60,9 @@ test("W2 slot odds and negative imaginary market", () => {
   for (const r of [0, 0.99])
     assert.equal(
       market(yen(1000, slotSpin(r, 0).delta / 100), 0, 600000, 0)?.amount,
-      30000,
+      60000,
     );
-  assert.deepEqual(market(yen(0, -900), 0, 600000, 0)?.after, yen(0, -1000));
+  assert.deepEqual(market(yen(0, -900), 0, 600000, 0)?.after, yen(0, -1100));
 });
 
 import { stacks } from "../src/lib/game/cards";
@@ -164,6 +165,9 @@ test("Z3 Z4 shopLabel and standings award metrics", () => {
     applied: "",
   };
   const res = standings(room, [player], 0, 600000);
+  assert.equal(res.rows[0].distance, 141.42);
+  assert.equal(res.rows[0].leap, 139.44);
+  assert.equal(standings(room, [player], 6000, 600000).rows[0].distance, 0);
   assert.equal(res.rows[0].marketHits, 1);
   assert.equal(res.rows[0].gambleCount, 1);
 });

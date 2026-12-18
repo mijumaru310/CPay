@@ -34,7 +34,7 @@ export async function boundaries() {
   );
   for (const p of all) {
     const current = (await state(id, p.id)).me!;
-    assert.equal(current.balance.re, 110000);
+    assert.equal(current.balance.re, 120000);
     assert.equal(current.claims.length, 1);
   }
   const [a, b] = people;

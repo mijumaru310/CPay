@@ -1,22 +1,43 @@
 "use client";
+import Encounter from "@/components/encounter";
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
+import Letter from "@/components/letter";
+import { Report, Questions } from "@/components/battle";
+import Friends from "@/components/friends";
+import Tour from "@/components/tour";
 import Plane from "@/components/plane";
 import Reader from "@/components/reader";
 import { type View, clock, remaining } from "@/lib/game/model";
-import { angle, format, magnitude, shortage, cents } from "@/lib/complex";
+import {
+  angle,
+  format,
+  magnitude,
+  shortage,
+  cents,
+  scale,
+} from "@/lib/complex";
 import Guide, { Outlook } from "@/components/guide";
 import { market } from "@/lib/game/rules";
 import { Art, Icon } from "@/components/art";
 import { sortedCards, orderings, stacks } from "@/lib/game/cards";
+import Wheel from "@/components/wheel";
 import Slot from "@/components/slot";
 import Battle from "@/components/battle";
-import { jst } from "@/lib/client";
+import PathLog from "@/components/path-log";
 import { shopLabel } from "@/lib/game/campaign";
 
 type Send = (kind: string, params?: object) => Promise<void>;
-function QR({ code, friend = false }: { code: string; friend?: boolean }) {
+function QR({
+  code,
+  friend = false,
+  mode,
+}: {
+  code: string;
+  friend?: boolean;
+  mode?: string;
+}) {
   return (
     <div className="text-center bg-white py-2">
       <QRCodeSVG
@@ -27,7 +48,7 @@ function QR({ code, friend = false }: { code: string; friend?: boolean }) {
           location.origin +
           location.pathname +
           "#" +
-          (friend ? "friend" : "pay") +
+          (mode ?? (friend ? "friend" : "pay")) +
           "=" +
           code
         }
@@ -37,12 +58,28 @@ function QR({ code, friend = false }: { code: string; friend?: boolean }) {
     </div>
   );
 }
+function focusMatch(node: HTMLDivElement | null) {
+  if (node) window.scrollTo(0, 0);
+}
 const tabs = ["ホーム", "カード", "友達", "履歴", "その他"];
-export default function Dashboard({ view, send }: { view: View; send: Send }) {
+export default function Dashboard({
+  view,
+  send,
+  closed,
+  dismiss,
+}: {
+  view: View;
+  send: Send;
+  closed: string;
+  dismiss: (id: string) => void;
+}) {
   const { room: r } = view,
     p = view.me!,
     c = r.config,
     z = p.balance;
+  const arcade = c.arcade;
+
+  const [tour, setTour] = useState(false);
   const [tab, setTab] = useState("ホーム"),
     [selected, select] = useState(""),
     [degrees, rotate] = useState(0);
@@ -67,6 +104,24 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
   );
   const chosen = materials.filter((id) => available.some((x) => x.id === id));
   const challenge = p.challenge && p.challenge.until > now ? p.challenge : null;
+  const signal = p.signal && p.signal.until > now ? p.signal : null;
+  const alert =
+    signal?.to === p.id
+      ? p.friends[signal.from]?.name +
+        "さんから合図　残り" +
+        Math.ceil((signal.until - now) / 1000) +
+        "秒"
+      : p.request
+        ? p.requestName + "さんから友達申請"
+        : "";
+  const [battleTarget, chooseOpponent] = useState<{
+    id: string | null;
+    previous?: string;
+  }>({ id: "" });
+  function challengeFriend(id: string | null) {
+    chooseOpponent({ id, previous: p.lastBattle?.id });
+    go("コードバトル");
+  }
   const theta = angle(z);
   const friends = Object.values(p.friends);
   const contacts = new Set(p.history.map((e) => e.peer).filter(Boolean)).size;
@@ -83,7 +138,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
       view={view}
       submit={(kind, code) => {
         void send(kind, { code });
-        go("ホーム");
+        go(kind === "joinDuel" ? "コードバトル" : "ホーム");
       }}
     />
   );
@@ -96,9 +151,69 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
     z.im <= 0 &&
     (z.re !== 0 || z.im !== 0) &&
     p.rescues < c.emergency;
+  const duel = p.live;
+  if (duel)
+    return (
+      <div ref={focusMatch}>
+        <div className="box sticky top-0 z-10">
+          <h2>
+            {duel.name}さんと対戦中　残り
+            {Math.max(0, Math.ceil((duel.until - now) / 1000))}秒
+          </h2>
+          <b>
+            掛け金{" "}
+            {format(
+              duel.axis === "re" ? cents(duel.stake) : cents(0, duel.stake),
+            )}
+          </b>
+        </div>
+        {duel.until <= now ? (
+          <p>結果を確認中…</p>
+        ) : duel.answers ? (
+          <section className="box">回答済み・相手の回答待ち</section>
+        ) : (
+          <Questions
+            key={duel.id}
+            session={c.battle.duelGain ? { room: r.id, ...duel } : undefined}
+            quiz={duel.quiz}
+            label="回答を確定する"
+            finish={(answers) =>
+              void send("answer", { challengeId: duel.id, answers })
+            }
+          />
+        )}
+      </div>
+    );
+  if (
+    arcade &&
+    p.lastBattle?.name &&
+    p.lastBattle.id !== closed &&
+    p.lastBattle.id === p.duelResult
+  )
+    return (
+      <>
+        <Report r={p.lastBattle} />
+        <Button
+          className="w-full"
+          onClick={() => {
+            dismiss(p.lastBattle!.id);
+            go("ホーム");
+          }}
+        >
+          ホームへ戻る
+        </Button>
+      </>
+    );
   return (
     <>
-      <div className="box summary">
+      <Encounter
+        room={r}
+        now={now}
+        name={p.name}
+        open={tab === "友達" || tab === "支払う" ? undefined : () => go("友達")}
+      />
+      <Tour replay={tour} done={() => setTour(false)} />
+      <div className="box summary" data-tour="balance">
         <div className="flex justify-between text-sm">
           <span>利用可能残高</span>
           <b className="text-primary">残り {clock(remaining(r, now))}</b>
@@ -117,7 +232,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           <small>偏角 {theta === null ? "なし" : theta.toFixed(1) + "°"}</small>
         </div>
         {tab === "ホーム" ? (
-          <div className="grid grid-cols-2 gap-2">
+          <div data-tour="pay" className="grid grid-cols-2 gap-2">
             <Button className="pay-action" onClick={() => go("支払う")}>
               <Icon name="支払う" />
               <span>
@@ -144,9 +259,34 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           </button>
         )}
       </div>
+      {challenge?.receiver === p.id && tab !== "コードバトル" && (
+        <button
+          className="friend-alert duel-alert"
+          onClick={() => challengeFriend(challenge.sender)}
+        >
+          {p.friends[challenge.sender]?.name}さんから対戦の招待　残り
+          {Math.ceil((challenge.until - now) / 1000)}秒　回答する ›
+        </button>
+      )}
+      {alert &&
+        challenge?.receiver !== p.id &&
+        (tab !== "友達" || signal?.to === p.id) && (
+          <button
+            className="friend-alert"
+            onClick={() =>
+              tab === "友達"
+                ? document
+                    .querySelector(".pair-call")
+                    ?.scrollIntoView({ block: "center" })
+                : go("友達")
+            }
+          >
+            {alert}　確認する ›
+          </button>
+        )}
       {tab === "ホーム" && (
         <>
-          <div className="box grid grid-cols-3 gap-2">
+          <div data-tour="cards" className="box grid grid-cols-3 gap-2">
             {["カード", "ショップ", "ガチャ"].map((t, i) => (
               <button className="tile" key={t} onClick={() => go(t)}>
                 <b>
@@ -165,8 +305,59 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
               </button>
             ))}
           </div>
+          {c.social && (
+            <button
+              data-tour="friends"
+              className="battle-link friend-link"
+              onClick={() => go("友達")}
+            >
+              <Icon name="友達" />
+              <span>
+                <strong>{arcade ? "ギフト交換" : "友達と遊ぶ"}</strong>
+                <small>
+                  {arcade
+                    ? "QRでお互いにカードと虚数を獲得"
+                    : "協力ミッション・ほしい物リスト"}
+                </small>
+              </span>
+              <b>{arcade ? (p.gifts?.length ?? 0) : friends.length}人 ›</b>
+            </button>
+          )}
+          {arcade && (
+            <button
+              className="battle-link wheel-link"
+              onClick={() => go("ルーレット")}
+            >
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 32 32"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="16"
+                  cy="17"
+                  r="13"
+                  stroke="#ffe2a0"
+                  strokeWidth="2"
+                />
+                <path d="M16 17 9 10a10 10 0 0 1 14 0Z" fill="#ff8197" />
+                <path d="M16 17 23 10a10 10 0 0 1 0 14Z" fill="#75dfff" />
+                <path d="M16 17 23 24a10 10 0 0 1-14 0Z" fill="#5fe1bb" />
+                <path d="M16 17 9 24a10 10 0 0 1 0-14Z" fill="#be9bff" />
+                <circle cx="16" cy="17" r="3" fill="white" />
+                <path d="M12 1h8l-4 8z" fill="#ffdf7a" />
+              </svg>
+              <span>
+                <strong>みんなのルーレット</strong>
+                <small>{arcade.labels.join(" ・ ")} から選ぶ</small>
+              </span>
+            </button>
+          )}
           {c.slot && (
             <button
+              data-tour="play"
               className="battle-link slot-link"
               onClick={() => go("ビットスロット")}
             >
@@ -190,7 +381,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
             </button>
           )}
           {c.battle && (
-            <button className="battle-link" onClick={() => go("コードバトル")}>
+            <button className="battle-link" onClick={() => challengeFriend("")}>
               <Icon name="コードバトル" />
               <span>
                 <strong>コードバトル</strong>
@@ -199,7 +390,9 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                     ? challenge.receiver === p.id
                       ? "友達から招待が届いています"
                       : "友達の回答待ち"
-                    : "1人で挑戦・友達と対戦"}
+                    : arcade
+                      ? "CPU戦・QR対戦"
+                      : "1人で挑戦・友達と対戦"}
                 </small>
               </span>
               <b>残り{c.battle.limit - (p.battles ?? 0)}戦 ›</b>
@@ -218,7 +411,7 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                 </h2>
                 <small>あと {clock(Math.ceil((m.until - now) / 1000))}</small>
               </div>
-              <div className="flex items-center">
+              <div data-tour="market" className="flex items-center">
                 <div className="w-1/2">
                   <Plane
                     points={[z]}
@@ -234,14 +427,14 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                     <p>
                       ±{c.market.justRange}°で＋
                       {(c.market.just *
-                        (m.fever ? c.market.feverMultiplier ?? 1 : 1)) /
+                        (m.fever ? (c.market.feverMultiplier ?? 1) : 1)) /
                         100}
                     </p>
                   ) : null}
                   <p>
                     ±{c.market.range}°で＋
                     {(c.market.hit *
-                      (m.fever ? c.market.feverMultiplier ?? 1 : 1)) /
+                      (m.fever ? (c.market.feverMultiplier ?? 1) : 1)) /
                       100}
                   </p>
                   <small>次回 {m.next === null ? "なし" : m.next + "°"}</small>
@@ -276,23 +469,101 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
               </Button>
             </section>
           )}
-          <button className="box w-full text-left" onClick={() => go("友達")}>
-            <h2>友達の輪　›</h2>
-            <p>友達登録で回転カード、初取引で REAL BONUS</p>
-            <small>
-              交流スタンプ {contacts}人 ・ 売買 {p.trades}/{c.trades}回
-            </small>
-          </button>
+          {!arcade && (
+            <button className="box w-full text-left" onClick={() => go("友達")}>
+              <h2>友達の輪　›</h2>
+              <p>友達登録で回転カード、初取引で REAL BONUS</p>
+              <small>
+                交流スタンプ {contacts}人 ・ 売買 {p.trades}/{c.trades}回
+              </small>
+            </button>
+          )}
           {p.cards.some((x) => x.code) && (
             <Button onClick={() => go("受け取る")}>取引待ちのQRを表示</Button>
           )}
         </>
       )}
+      {tab === "ルーレット" && arcade && (
+        <Wheel view={view} now={now} send={send} />
+      )}
       {tab === "ビットスロット" && <Slot view={view} send={send} />}
-      {tab === "コードバトル" && <Battle view={view} now={now} send={send} />}
+      {tab === "コードバトル" && (
+        <Battle
+          key={challenge?.id ?? "setup"}
+          view={view}
+          now={now}
+          send={send}
+          initialOpponent={battleTarget.id}
+          previous={battleTarget.previous}
+          register={() => go("友達")}
+          scan={() => go("支払う")}
+          qr={
+            p.matchCode && (
+              <div className="text-center">
+                <strong>
+                  掛け金{" "}
+                  {format(
+                    p.matchCode.axis === "re"
+                      ? cents(p.matchCode.stake)
+                      : cents(0, p.matchCode.stake),
+                  )}
+                </strong>
+                <QR mode="duel" code={p.matchCode.code} />
+                <Button
+                  variant="outline"
+                  onClick={() => send("cancel", { code: p.matchCode?.code })}
+                >
+                  対戦QRを取り消す
+                </Button>
+              </div>
+            )
+          }
+        />
+      )}
       {tab === "支払う" && reader(false)}
       {tab === "ショップ" && (
         <section className="box">
+          {arcade && (
+            <>
+              <h2>みんなのマーケット</h2>
+              <p>
+                売り手の手数料 {arcade.fee * 100}% ・ 直接QRなら購入者に
+                {arcade.cashback * 100}%還元
+              </p>
+              {!r.listings?.length && (
+                <small>
+                  出品はまだありません。「受け取る」から出品できます。
+                </small>
+              )}
+              {r.listings?.map((x) => {
+                const s = c.skills[x.skill],
+                  mine = x.name === p.name,
+                  reason = shortage(z, s.trade);
+                return (
+                  <div key={x.code} className="border-b py-3">
+                    <div className="flex items-center gap-3">
+                      <Art skill={x.skill} />
+                      <div>
+                        <b>{s.name}</b>
+                        <p>{s.effect}</p>
+                        <small>{x.name}さんの出品</small>
+                      </div>
+                    </div>
+                    <Button
+                      className="mt-2 w-full"
+                      disabled={!mine && !!reason}
+                      onClick={() =>
+                        send(mine ? "cancel" : "buy", { code: x.code })
+                      }
+                    >
+                      {mine ? "出品を取り消す" : format(s.trade) + "で即購入"}
+                    </Button>
+                    {!mine && reason && <small>{reason}</small>}
+                  </div>
+                );
+              })}
+            </>
+          )}
           <h2>マイショップ</h2>
           {(() => {
             const label = shopLabel(p.shop);
@@ -424,7 +695,9 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                     </span>
                     <b className="text-primary text-sm">
                       {x.code
-                        ? "QR表示"
+                        ? r.listings?.some((l) => l.code === x.code)
+                          ? "出品中"
+                          : "QR表示"
                         : tab === "カード"
                           ? "選択"
                           : format(s.trade)}{" "}
@@ -433,16 +706,30 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                   </button>
                   {active &&
                     (x.code ? (
-                      <>
-                        <p>支払い待ち　{format(s.trade)}</p>
-                        <QR code={x.code} />
-                        <Button
-                          variant="outline"
-                          onClick={() => send("cancel", { code: x.code })}
-                        >
-                          QRを取り消す
-                        </Button>
-                      </>
+                      r.listings?.some((l) => l.code === x.code) ? (
+                        <>
+                          <p>
+                            出品中 ・ 手数料{arcade.fee * 100}%控除後{" "}
+                            {format(scale(s.trade, 1 - arcade.fee))}
+                          </p>
+                          <Button
+                            onClick={() => send("cancel", { code: x.code })}
+                          >
+                            出品を取り消す
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <p>支払い待ち　{format(s.trade)}</p>
+                          <QR code={x.code} />
+                          <Button
+                            variant="outline"
+                            onClick={() => send("cancel", { code: x.code })}
+                          >
+                            QRを取り消す
+                          </Button>
+                        </>
+                      )
                     ) : (
                       <>
                         {tab === "カード" && (
@@ -487,6 +774,34 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
                         >
                           売る・QRを作る　{format(s.trade)}
                         </Button>
+                        {arcade && (
+                          <div className="mt-3 space-y-2">
+                            <p>
+                              直接QRは手数料なし・買い手に
+                              {arcade.cashback * 100}%還元
+                            </p>
+                            <div className="rounded-xl bg-amber-50 p-3 text-amber-950">
+                              <b>
+                                マーケット手数料 {arcade.fee * 100}
+                                %（売り手負担）
+                              </b>
+                              <p>
+                                販売価格 {format(s.trade)} − 手数料{" "}
+                                {format(scale(s.trade, arcade.fee))}
+                              </p>
+                              <p>
+                                入金額 {format(scale(s.trade, 1 - arcade.fee))}
+                              </p>
+                              <Button
+                                onClick={() =>
+                                  send("publishCard", { itemId: x.id })
+                                }
+                              >
+                                マーケットに出品
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                       </>
                     ))}
                 </div>
@@ -537,36 +852,40 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           </Button>
         </section>
       )}
-      {tab === "友達" && (
+      {tab === "友達" && arcade && (
+        <section className="box">
+          <h2>ギフト交換</h2>
+          <p>
+            通常ギフトはどちらかがQRを読むと2人にカード1枚と虚数が届きます。同じ相手とは1回。受取済み{" "}
+            {p.gifts?.length ?? 0}/{c.social.limit}組
+          </p>
+          {p.giftCode ? (
+            <>
+              <QR mode="gift" code={p.giftCode} />
+              <Button
+                variant="outline"
+                onClick={() => send("cancel", { code: p.giftCode })}
+              >
+                ギフトQRを取り消す
+              </Button>
+            </>
+          ) : (
+            <Button onClick={() => send("gift")}>ギフトQRを見せる</Button>
+          )}
+          <Button variant="outline" onClick={() => go("支払う")}>
+            相手のQRを読む
+          </Button>
+        </section>
+      )}
+      {!arcade && tab === "友達" && (
         <>
           <section className="box">
             <h2>友達の輪</h2>
-            {c.slot && (
-              <button
-                className="battle-link slot-link"
-                onClick={() => go("ビットスロット")}
-              >
-                <span className="bit-mark" aria-hidden="true">
-                  01
-                </span>
-                <span>
-                  <strong>ビットスロット</strong>
-                  <small>
-                    {p.spins
-                      ? "虚部を賭けて 111 を狙おう"
-                      : "初回無料 ・ 虚部が必ず増える"}
-                  </small>
-                </span>
-                <b>
-                  {p.spins
-                    ? "残り" + (c.slot.limit + 1 - p.spins) + "回"
-                    : "＋" + c.slot.free[0] / 100 + "i円〜"}{" "}
-                  ›
-                </b>
-              </button>
-            )}
+            <p>
+              片方が友達QRを見せ、もう片方が下で読み取ります。最後にQRを見せた人が承認してください。
+            </p>
             {c.battle && (
-              <Button variant="outline" onClick={() => go("コードバトル")}>
+              <Button variant="outline" onClick={() => challengeFriend(null)}>
                 コードバトルで対戦
               </Button>
             )}
@@ -604,12 +923,13 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
             ) : (
               <Button onClick={() => send("invite")}>友達QRを見せる</Button>
             )}
-            {friends.map((f) => (
-              <div key={f.name} className="row">
-                {f.name}
-                <small>{f.traded ? "初取引済み" : "初取引前"}</small>
-              </div>
-            ))}
+            {!c.social &&
+              friends.map((f) => (
+                <div key={f.name} className="row">
+                  {f.name}
+                  <small>{f.traded ? "初取引済み" : "初取引前"}</small>
+                </div>
+              ))}
           </section>
           {p.applied ? (
             <Button onClick={() => send("withdraw", { code: p.applied })}>
@@ -618,23 +938,21 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           ) : (
             reader(true)
           )}
+          {c.social && (
+            <Friends
+              duel={challengeFriend}
+              view={view}
+              now={now}
+              send={send}
+              sell={(id) => {
+                go("受け取る");
+                select(id);
+              }}
+            />
+          )}
         </>
       )}
-      {tab === "履歴" && (
-        <section className="box">
-          <h2>取引履歴</h2>
-          {!p.history.length && "履歴はありません"}
-          {p.history.map((e, i) => (
-            <div key={i} className="border-t border-slate-100 pt-3">
-              <small>{jst(e.at)}</small>
-              <p>{e.text}</p>
-              <b>
-                {format(e.before)} → {format(e.after)}
-              </b>
-            </div>
-          ))}
-        </section>
-      )}
+      {tab === "履歴" && <PathLog p={p} />}
       {tab === "その他" && (
         <section className="box">
           <h2>残高の立て直し</h2>
@@ -642,10 +960,22 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           <Button disabled={!eligible} onClick={() => send("emergency")}>
             緊急回転　残り{c.emergency - p.rescues}回
           </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              go("ホーム");
+              setTour(true);
+            }}
+          >
+            使い方をもう一度見る
+          </Button>
           <h2>自己破産　残り{c.bankruptcy.limit - p.resets}回</h2>
           <p>
             残高を{format(c.bankruptcy.balance)}に戻し、カードをランダムに
-            {c.bankruptcy.cards}枚配布します。利用回数・友達は維持します。
+            {c.bankruptcy.cards}枚配布します。
+            {c.bankruptcy.resetActions
+              ? "ガチャ・購入・売買・合成・スロット・対戦・緊急回転の回数が戻ります。ギフト・市場の受取記録と履歴は残ります。"
+              : "利用回数・友達は維持します。"}
           </p>
           {revision === undefined ? (
             <Button
@@ -680,16 +1010,29 @@ export default function Dashboard({ view, send }: { view: View; send: Send }) {
           )}
         </section>
       )}
+      {p.letter && (
+        <div className={tab === "友達" ? "box text-center" : ""}>
+          {/* A modal must stay mounted when the player changes tabs. */}
+          <Letter
+            replay={tab === "友達"}
+            key={p.letter.id}
+            letter={p.letter}
+            config={c}
+          />
+        </div>
+      )}
       <nav>
         {tabs.map((t) => (
           <button
             key={t}
+            data-tour={!c.social && t === "友達" ? "friends" : undefined}
             aria-current={tab === t ? "page" : undefined}
             onClick={() => go(t)}
           >
             <Icon name={t} />
-            {t}
-            {t === "友達" && (p.request || challenge?.receiver === p.id)
+            {arcade && t === "友達" ? "ギフト" : t}
+            {t === "友達" &&
+            (p.request || signal?.to === p.id || challenge?.receiver === p.id)
               ? " ●"
               : ""}
           </button>

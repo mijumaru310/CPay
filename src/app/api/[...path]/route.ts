@@ -13,8 +13,9 @@ import {
   token,
   type Input,
 } from "@/lib/firebase/store";
+import { deleteRoom } from "@/lib/firebase/delete-room";
 import { action, lookup } from "@/lib/firebase/actions";
-import type { Room } from "@/lib/game/model";
+import { totalTrades, type Room } from "@/lib/game/model";
 export const runtime = "nodejs";
 const respond = (data: unknown, status = 200) =>
   NextResponse.json(data, {
@@ -74,10 +75,16 @@ async function handler(req: NextRequest) {
       check(base === "games", "不明な操作です", 404);
       if (!id) {
         if (post) return respond(await create(b));
+        const limit = Number(req.nextUrl.searchParams.get("limit") ?? 100);
+        check(
+          Number.isSafeInteger(limit) && limit >= 1 && limit <= 100000,
+          "表示件数が不正です",
+          400,
+        );
         const list = await db()
           .collection("games")
           .orderBy("created", "desc")
-          .limit(100)
+          .limit(limit)
           .get();
         return respond(
           list.docs.map((doc) => {
@@ -85,6 +92,7 @@ async function handler(req: NextRequest) {
               doc.data() as Room;
             return {
               id,
+              deleting: !!doc.get("deleting"),
               status,
               created,
               start,
@@ -96,12 +104,16 @@ async function handler(req: NextRequest) {
           }),
         );
       }
+      if (post && kind === "delete" && parts.length === 3)
+        return respond(
+          await deleteRoom(id, b as Parameters<typeof deleteRoom>[1]),
+        );
       if (post) return respond(await manage(id, kind, b));
       const query = req.nextUrl.searchParams;
       const data = await state(
         id,
         "",
-        true,
+        kind === "display" ? "display" : true,
         query.has("from") ? Number(query.get("from")) : undefined,
         query.has("to") ? Number(query.get("to")) : undefined,
       );
@@ -109,8 +121,16 @@ async function handler(req: NextRequest) {
         return respond({
           now: data.now,
           room: data.room,
+          notices: (data.players ?? [])
+            .flatMap((p) =>
+              p.history
+                .filter((e) => e.notice && data.now - e.at < 30000)
+                .map((e) => ({ at: e.at, text: p.name + "さんが" + e.notice })),
+            )
+            .sort((a, b) => b.at - a.at),
           points: data.players?.map((p) => p.balance),
-          sales: (data.players ?? []).reduce((s, p) => s + p.trades, 0) / 2,
+          sales:
+            (data.players ?? []).reduce((s, p) => s + totalTrades(p), 0) / 2,
         });
       return respond(data);
     }

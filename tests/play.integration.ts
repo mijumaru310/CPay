@@ -20,6 +20,10 @@ export async function play() {
     action(id, pid, kind, { ...op(), ...body });
   const get = async (pid = a) => (await state(id, pid)).me!;
   await assert.rejects(act(a, "shop", { skillId: "reverse" }));
+  await roomRef(id).update({
+    "config.arcade": null,
+    "config.version": "0.7.0",
+  });
   await manage(id, "start", op());
   const p = await get(),
     itemId = p.cards[2].id;
@@ -68,9 +72,14 @@ export async function play() {
   const reset = await get();
   assert.equal(reset.cards.length, 2);
   assert.equal(reset.balance.re, 100000);
-  assert.equal(reset.draws, 1);
+  assert.equal(reset.draws, 0);
+  assert.equal(reset.trades, 0);
+  assert.deepEqual(reset.bought, {});
+  assert.deepEqual(reset.claims, old.claims);
+  assert.equal(reset.resets, 1);
+  assert.deepEqual(reset.history.slice(1), old.history);
   assert.deepEqual(reset.friends, old.friends);
-  assert.equal(reset.rescues, 1);
+  assert.equal(reset.rescues, 0);
   await assert.rejects(act(b, "buy", { code: listed.code }));
   await one([
     act(a, "bankruptcy", { expectedRevision: reset.rev }),
@@ -120,6 +129,8 @@ export async function play() {
   );
   assert.equal((await state(id, a)).room.published, null);
   await manage(id, "publish", op());
+  for (const index of [1, 2, 3])
+    await manage(id, "advance", { ...op(), index });
   assert.deepEqual((await state(id, a)).room.published, final.preview);
   console.log(
     "PASS: shop, QR contention, claims, usage, friend, draw, bankruptcy, ledger, results",

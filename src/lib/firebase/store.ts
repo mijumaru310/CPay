@@ -12,8 +12,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { publicQuiz, quizFor } from "./quiz";
+import { settle, flush } from "./settle";
 import { game } from "../../config/game";
-import { type Room, type Player, standings } from "../game/model";
+import { type Room, type Player, standings, currentAward } from "../game/model";
 import { shopIds } from "../game/campaign";
 
 export const hash = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -77,6 +78,7 @@ export async function authorize(key: string) {
   return ref;
 }
 export type Input = {
+  stakes?: import("../complex").Balance[];
   opId: string;
   nickname?: string;
   seconds?: number;
@@ -180,6 +182,7 @@ export function initial(id: string, name: string, r: Room): Player {
 export async function readRoom(tx: Transaction, ref: DocumentReference) {
   const room = (await tx.get(ref)).data() as Room | undefined;
   check(room, "試合が見つかりません", 404);
+  check(!room.deleting, "この試合は削除中です", 410);
   return room;
 }
 export function receipt(ref: DocumentReference, actor: string, op: string) {
@@ -229,6 +232,18 @@ export async function manage(id: string, action: string, b: Input) {
   const ref = roomRef(id);
   return once(receipt(ref, "admin", b.opId), b, action, async (tx) => {
     const r = await readRoom(tx, ref);
+    if (action === "advance") {
+      check(
+        r.status === "FINISHED" &&
+          r.published &&
+          r.stage &&
+          r.stage < 4 &&
+          r.stage === b.index,
+        "発表の進行状況をご確認ください",
+      );
+      tx.update(ref, { stage: r.stage + 1 });
+      return { id };
+    }
     if (action === "restart" && r.next) return { id: r.next };
     const all = await players(tx, ref);
     const now = Date.now();
@@ -255,6 +270,7 @@ export async function manage(id: string, action: string, b: Input) {
             ...all.map((p) => (p.history[0]?.at ?? p.joinedAt ?? 0) + 1),
           ),
         );
+        if (r.config.arcade) settle(tx, ref, { ...r, end }, all, now, true);
         tx.update(ref, { status: "FINISHED", end });
         tx.create(
           ref.collection("results").doc("final"),
@@ -281,7 +297,7 @@ export async function manage(id: string, action: string, b: Input) {
         "この試合は公開できません",
       );
       const published = standings(r, all, b.from ?? r.start, b.to ?? r.end);
-      tx.update(ref, { published });
+      tx.update(ref, { published, stage: 1 });
       tx.create(ref.collection("results").doc("published"), published);
     } else throw new Failure("操作が不正です", 400);
     return { id };
@@ -290,39 +306,46 @@ export async function manage(id: string, action: string, b: Input) {
 export async function state(
   id: string,
   pid: string,
-  admin = false,
+  admin: boolean | "display" = false,
   from?: number,
   to?: number,
 ) {
   const ref = roomRef(id);
   const room = (await ref.get()).data() as Room | undefined;
   check(room, "試合が見つかりません", 404);
+  check(!room.deleting, "この試合は削除中です", 410);
   if (room.status === "RUNNING" && Date.now() >= room.end) {
     await manage(id, "finish", { opId: hash("timeout:" + id).slice(0, 36) });
     return stateAfterEnd(id, pid, admin, from, to);
   }
+  if (await flush(ref, room, Date.now()))
+    return stateAfterEnd(id, pid, admin, from, to);
   return project(room, ref, pid, admin, from, to);
 }
 async function stateAfterEnd(
   id: string,
   pid: string,
-  admin: boolean,
+  admin: boolean | "display",
   from?: number,
   to?: number,
 ) {
   const ref = roomRef(id);
-  return project((await ref.get()).data() as Room, ref, pid, admin, from, to);
+  const room = (await ref.get()).data() as Room | undefined;
+  check(room && !room.deleting, "試合が見つかりません", 404);
+  return project(room, ref, pid, admin, from, to);
 }
 async function project(
   room: Room,
   ref: DocumentReference,
   pid: string,
-  admin: boolean,
+  admin: boolean | "display",
   from?: number,
   to?: number,
 ) {
   const col = ref.collection("players");
   if (admin) {
+    if (admin === "display" && room.status === "FINISHED")
+      return { room, now: Date.now() };
     const all = (await col.get()).docs.map((d) => d.data() as Player);
     const preview =
       room.status === "FINISHED"
@@ -331,12 +354,37 @@ async function project(
     return { room, players: all, preview, now: Date.now() };
   }
   const me = (await col.doc(pid).get()).data() as Player | undefined;
+  const award =
+    me && room.published && room.stage && room.stage < 4
+      ? currentAward(room.published, room.stage)
+      : undefined;
   return {
-    room: me ? room : { ...room, published: null },
+    award,
+    room: me
+      ? award
+        ? { ...room, published: null }
+        : room
+      : {
+          ...room,
+          published: null,
+          encounter: undefined,
+          landing: undefined,
+          wheel: undefined,
+          lastWheel: undefined,
+          listings: undefined,
+          deadlines: undefined,
+        },
     me,
     quiz:
       me && room.status === "RUNNING" && room.config.battle
-        ? publicQuiz(quizFor(room.id, pid, me.battles ?? 0))
+        ? publicQuiz(
+            quizFor(
+              room.id,
+              pid,
+              me.battles ?? 0,
+              !!room.config.battle.expanded,
+            ),
+          )
         : undefined,
     now: Date.now(),
   };

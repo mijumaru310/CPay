@@ -72,6 +72,23 @@ try {
   } else {
     const res = await fetch(url + "/debug");
     assert.equal(res.status, mode === "dev" ? 200 : 404);
+    if (mode === "start") {
+      assert.equal((await fetch(url, { redirect: "manual" })).status, 200);
+      const admin = await fetch(url + "/api/admin/games");
+      assert.equal(admin.status, 401);
+      assert.match(admin.headers.get("cache-control") ?? "", /no-store/);
+      const foreign = await fetch(url + "/api/games/test/session", {
+        method: "POST",
+        headers: {
+          origin: "https://foreign.invalid",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      assert.equal(foreign.status, 403);
+      assert.equal(foreign.headers.get("set-cookie"), null);
+      console.log("PASS: home 200, admin 401 no-store, foreign POST 403");
+    }
     if (mode === "dev") assert.match(await res.text(), /マイショップ/);
     console.log(mode, "/debug", res.status);
   }

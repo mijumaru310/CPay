@@ -89,6 +89,25 @@ export async function rooms() {
   );
   assert.equal(early.preview?.rows.length, 2);
   await manage(id, "publish", op());
+  const monitor = await state(id, "", "display");
+  assert.equal(monitor.room.stage, 1);
+  assert.equal(monitor.players, undefined);
+  const first = await state(id, a);
+  assert.equal(first.room.published, null);
+  assert.equal(first.award?.winners, "該当なし");
+  const attempt = { ...op(), index: 1 };
+  await Promise.all([
+    manage(id, "advance", attempt),
+    manage(id, "advance", attempt),
+  ]);
+  await assert.rejects(manage(id, "advance", { ...op(), index: 1 }));
+  assert.equal((await state(id, b)).award?.stage, 2);
+  await manage(id, "advance", { ...op(), index: 2 });
+  const top = await state(id, b);
+  assert.equal(top.award?.winners.split("・").length, 3);
+  assert.equal(top.room.published, null);
+  await manage(id, "advance", { ...op(), index: 3 });
+  await assert.rejects(manage(id, "advance", { ...op(), index: 4 }));
   assert.deepEqual(
     (await state(id, b)).room.published?.rows.map((p) => p.rank),
     [1, 1, 1],

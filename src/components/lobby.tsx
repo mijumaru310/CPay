@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Art } from "./art";
 import { Button } from "./ui/button";
 import type { Room } from "@/lib/game/model";
@@ -43,6 +43,11 @@ export default function Lobby({ room, name }: { room: Room; name: string }) {
   const [page, go] = useState(0),
     [auto, setAuto] = useState<boolean>();
   const length = tips.length;
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  function move(delta: number) {
+    setAuto(false);
+    go((n) => (n + delta + length) % length);
+  }
   useEffect(() => {
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const change = () => setAuto(!motion.matches);
@@ -64,7 +69,30 @@ export default function Lobby({ room, name }: { room: Room; name: string }) {
       <h1>{name} さん、参加完了</h1>
       <b className="block">{room.count} 人が待機中</b>
       <p>開始すると自動で画面が切り替わります。</p>
-      <div className="lobby">
+      <div
+        className="lobby"
+        style={{ touchAction: "pan-y pinch-zoom" }}
+        onTouchStart={(e) => {
+          const t = e.touches[0];
+          touch.current =
+            e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+        }}
+        onTouchCancel={() => {
+          touch.current = null;
+        }}
+        onTouchEnd={(e) => {
+          const start = touch.current;
+          touch.current = null;
+          if (!start || e.touches.length) return;
+          const t = e.changedTouches[0],
+            dx = t.clientX - start.x;
+          if (
+            Math.abs(dx) >= 42 &&
+            Math.abs(dx) > Math.abs(t.clientY - start.y) * 1.4
+          )
+            move(dx < 0 ? 1 : -1);
+        }}
+      >
         <div className="loading-line" />
         <div key={page} className="tip">
           <b>
@@ -76,25 +104,13 @@ export default function Lobby({ room, name }: { room: Room; name: string }) {
         </div>
       </div>
       <div className="flex justify-between gap-1">
-        <Button
-          variant="outline"
-          onClick={() => {
-            setAuto(false);
-            go((page + length - 1) % length);
-          }}
-        >
+        <Button variant="outline" onClick={() => move(-1)}>
           前へ
         </Button>
         <Button variant="outline" onClick={() => setAuto(!auto)}>
           {auto ? "一時停止" : "自動再生"}
         </Button>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setAuto(false);
-            go((page + 1) % length);
-          }}
-        >
+        <Button variant="outline" onClick={() => move(1)}>
           次へ
         </Button>
       </div>
