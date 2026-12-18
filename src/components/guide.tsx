@@ -109,9 +109,12 @@ function Basics({ c }: { c: Config }) {
               c.encounter.duration / 1000 +
               "秒間。近くの人とギフトQRを読むと各自＋" +
               c.encounter.pair / 100 +
-              "i円。毎回1人1組、通常ギフトの上限や以前の相手は問いません。目標達成時は全員＋" +
+              (c.encounter.points ? "pt" : "i円") +
+              "。毎回1人1組、通常ギフトの上限や以前の相手は問いません。目標達成時は全員＋" +
               c.encounter.group / 100 +
-              "円。",
+              (c.encounter.points
+                ? "pt。絶対値が大きい成分を同じ向きに伸ばします。同じなら実部を優先します。"
+                : "円。"),
           ],
         ]
       : []),

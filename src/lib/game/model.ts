@@ -107,6 +107,7 @@ export type Result = {
   rows: Standing[];
 };
 export type Room = {
+  stage?: number;
   encounter?: {
     index: number;
     target: number;
@@ -134,6 +135,7 @@ export type Room = {
   published: Result | null;
 };
 export type View = {
+  award?: ReturnType<typeof currentAward>;
   room: Room;
   now: number;
   me?: Player;
@@ -195,4 +197,34 @@ export function remaining(room: Room, now: number) {
 }
 export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+export function currentAward(result: Result, stage: number) {
+  const rows = result.rows;
+  if (stage === 3) {
+    const top = rows.filter((x) => x.rank === 1);
+    return {
+      stage,
+      title: "優勝",
+      winners: top.map((x) => x.name).join("・") || "該当なし",
+      detail: top.length ? magnitude(top[0].balance).toFixed(2) + " pt" : "",
+    };
+  }
+  const leap = stage === 1;
+  const key = leap ? "leap" : "distance";
+  const best = Math.max(0, ...rows.map((x) => x[key] ?? 0));
+  return {
+    stage,
+    title: leap ? "一度に一番増やしたで賞" : "たくさん移動したで賞",
+    winners: best
+      ? rows
+          .filter((x) => x[key] === best)
+          .map((x) => x.name)
+          .join("・")
+      : "該当なし",
+    detail:
+      (leap ? "最大アップ +" : "総移動 ") +
+      best.toFixed(2) +
+      (leap ? "点" : ""),
+  };
 }

@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import Plane from "@/components/plane";
-import Results from "@/components/results";
+import { currentAward } from "@/lib/game/model";
+import Results, { Ceremony, steps } from "@/components/results";
 import { request, message, roomPath } from "@/lib/client";
 import type { Balance } from "@/lib/complex";
 import { type Room, remaining, clock } from "@/lib/game/model";
@@ -20,12 +21,29 @@ export default function Display() {
     }>(),
     [error, show] = useState("");
   const [now, tick] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [problem, report] = useState("");
+  async function advance(index: number) {
+    if (busy) return;
+    setBusy(true);
+    report("");
+    try {
+      await request(
+        "admin/games/" + id + "/" + (index ? "advance" : "publish"),
+        { index, opId: crypto.randomUUID() },
+      );
+    } catch (e) {
+      report(message(e));
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let offset: number | undefined,
       lastSync = 0;
     const hand = window.setInterval(() => {
       if (offset !== undefined) tick(performance.now() + offset);
     }, 200);
+    let nowFinished = false;
     let active = true,
       timer: number;
     async function sync() {
@@ -47,12 +65,16 @@ export default function Display() {
           lastSync = instant;
           tick(next.now);
         }
+        nowFinished =
+          next.room.status === "FINISHED" &&
+          (!next.room.published || (next.room.stage ?? 4) < 4);
         update(next);
+        setBusy(false);
         show("");
       } catch (e) {
         show(message(e));
       }
-      if (active) timer = window.setTimeout(sync, 4000);
+      if (active) timer = window.setTimeout(sync, nowFinished ? 800 : 4000);
     }
     void sync();
     return () => {
@@ -63,6 +85,7 @@ export default function Display() {
   }, [id]);
   if (error || !data) return <p>{error || "読み込み中…"}</p>;
   const r = data.room;
+  const stage = r.stage ?? (r.published ? 4 : 0);
   const m =
     r.status === "RUNNING"
       ? market(r.config.initial, r.start, r.end, now, r.config)
@@ -70,19 +93,22 @@ export default function Display() {
   const joinUrl =
     typeof window !== "undefined" ? location.origin + roomPath(id) : "";
   return (
-    <main className="max-w-6xl mx-auto p-8 text-3xl">
+    <main className="max-w-6xl mx-auto px-6 py-4 text-3xl">
       <b className="text-primary text-5xl">ℂ Pay</b>
-      {r.published ? (
+      {r.published && stage < 4 ? (
+        <Ceremony award={currentAward(r.published, stage)} />
+      ) : r.published ? (
         <Results result={r.published} />
+      ) : r.status === "FINISHED" ? (
+        <section className="champions mt-4 grid place-content-center min-h-[44svh]">
+          <p className="text-xl">試合終了　参加者 {r.count} 人</p>
+          <h2>発表待ち</h2>
+        </section>
       ) : (
         <div className="grid grid-cols-2 gap-8 items-center mt-4">
           <div className="space-y-6">
             <strong className="text-7xl block">
-              {r.status === "WAITING"
-                ? "参加受付中"
-                : r.status === "RUNNING"
-                  ? clock(remaining(r, now))
-                  : "発表待ち"}
+              {r.status === "WAITING" ? "参加受付中" : clock(remaining(r, now))}
             </strong>
             <div className="flex gap-8">
               <p>参加者 {r.count} 人</p>
@@ -139,6 +165,24 @@ export default function Display() {
             target={m?.target}
             justRange={r.config.market.justRange}
           />
+        </div>
+      )}
+      {r.status === "FINISHED" && stage < 4 && (
+        <div className="flex flex-col items-center gap-2 mt-4 text-xl">
+          {!stage && (
+            <p>
+              全時間で集計します。範囲を絞る場合は管理画面から開始してください。
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            className="rounded-full bg-primary text-white font-bold px-8 py-4 disabled:opacity-60"
+            onClick={() => void advance(stage)}
+          >
+            {busy ? "同期中…" : steps[stage]}
+          </button>
+          {problem && <p role="alert">{problem}</p>}
         </div>
       )}
     </main>

@@ -129,6 +129,8 @@ export async function play() {
   );
   assert.equal((await state(id, a)).room.published, null);
   await manage(id, "publish", op());
+  for (const index of [1, 2, 3])
+    await manage(id, "advance", { ...op(), index });
   assert.deepEqual((await state(id, a)).room.published, final.preview);
   console.log(
     "PASS: shop, QR contention, claims, usage, friend, draw, bankruptcy, ledger, results",

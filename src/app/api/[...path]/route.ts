@@ -113,7 +113,7 @@ async function handler(req: NextRequest) {
       const data = await state(
         id,
         "",
-        true,
+        kind === "display" ? "display" : true,
         query.has("from") ? Number(query.get("from")) : undefined,
         query.has("to") ? Number(query.get("to")) : undefined,
       );

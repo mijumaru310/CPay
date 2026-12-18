@@ -95,12 +95,17 @@ export async function arcade() {
 
   const roomBefore = (await state(id, a)).room;
   const at = roomBefore.start + roomBefore.config.encounter.delay;
+  await roomRef(id)
+    .collection("players")
+    .doc(a)
+    .update({ balance: { re: 10000, im: -80000 } });
   const beforeGroup = (await get(c)).balance.re;
   const pairAt = (time: number) =>
     action(id, b, "takeGift", { ...op(), code: gift.code }, () => time);
   const races = await Promise.allSettled([pairAt(at), pairAt(at)]);
   assert.equal(races.filter((x) => x.status === "fulfilled").length, 1);
   assert.equal((await get(c)).balance.re, beforeGroup + 20000);
+  assert.deepEqual((await get(a)).balance, { re: 10000, im: -200000 });
   await assert.rejects(pairAt(at + 90000));
   await pairAt(at + 180000);
   assert.equal((await get(c)).balance.re, beforeGroup + 40000);

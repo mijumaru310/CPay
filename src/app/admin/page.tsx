@@ -3,7 +3,7 @@ import { totalTrades } from "@/lib/game/model";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
-import Results from "@/components/results";
+import Results, { steps } from "@/components/results";
 import Plane from "@/components/plane";
 import { request, RequestError, message, jst, roomPath } from "@/lib/client";
 import { type Room, type View, clock, remaining } from "@/lib/game/model";
@@ -389,7 +389,16 @@ export default function Admin() {
                     <section className="box">
                       <h2>結果発表</h2>
                       {r.published ? (
-                        <Results result={r.published} />
+                        <>
+                          {r.stage && r.stage < 4 ? (
+                            <Button
+                              onClick={() => act("advance", { index: r.stage })}
+                            >
+                              {steps[r.stage]}
+                            </Button>
+                          ) : null}
+                          <Results result={r.published} />
+                        </>
                       ) : (
                         <>
                           <p>
@@ -443,7 +452,7 @@ export default function Admin() {
                               <Button
                                 onClick={() =>
                                   confirm(
-                                    "この集計を全員に公開しますか？ 公開後の変更はできません。",
+                                    "この集計で最初の賞を発表しますか？ 開始後は集計範囲を変更できません。",
                                   ) &&
                                   act("publish", {
                                     from: preview.from,
@@ -451,7 +460,7 @@ export default function Admin() {
                                   })
                                 }
                               >
-                                結果を公開
+                                この集計で結果発表を始める
                               </Button>
                             </>
                           ) : (

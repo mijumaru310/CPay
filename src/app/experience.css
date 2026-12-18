@@ -1307,3 +1307,82 @@ body:has(.manual[open]) {
   accent-color: #c31537;
   min-height: 38px;
 }
+
+.champions.ceremony {
+  --medal: #9ef7ff;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: clamp(10px, 2vh, 24px);
+  min-height: clamp(360px, 62svh, 800px);
+  background-image:
+    radial-gradient(ellipse at center, #06112edb 3%, #070e2400 75%),
+    url("/victory.webp");
+  background-position: center;
+  background-size: 100% 100%;
+}
+.wallet:has(.ceremony) {
+  padding-bottom: 12px;
+  background: linear-gradient(#d71936, #04091b 40%);
+}
+.wallet .ceremony {
+  min-height: calc(100svh - 76px);
+  gap: clamp(16px, 4svh, 36px);
+}
+.ceremony .sparks {
+  opacity: 0.65;
+}
+.ceremony[data-stage="2"] {
+  --medal: #e1c0ff;
+}
+.ceremony[data-stage="3"] {
+  --medal: #ffdf87;
+}
+.ceremony small,
+.ceremony svg,
+.ceremony h2 {
+  color: var(--medal);
+}
+.ceremony small {
+  font-size: clamp(14px, 1.65vw, 24px);
+  letter-spacing: 0.1em;
+}
+.ceremony h2 {
+  margin: 0;
+  font-size: clamp(1.2rem, 4.5vw, 3.6rem);
+  text-wrap: balance;
+}
+.ceremony strong,
+.ceremony b {
+  max-width: 90%;
+  overflow-wrap: anywhere;
+  text-shadow: 0 2px 16px #000;
+}
+.ceremony strong {
+  font-size: clamp(2.4rem, 7vw, 6.5rem);
+  line-height: 1.2;
+}
+.ceremony b {
+  font-size: clamp(1.15rem, 3.6vw, 3rem);
+  font-variant-numeric: tabular-nums;
+  color: var(--medal);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ceremony strong,
+  .ceremony b {
+    animation: award-entry 0.5s 0.15s both;
+  }
+  .ceremony b {
+    animation-delay: 0.35s;
+  }
+  @keyframes award-entry {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.88);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

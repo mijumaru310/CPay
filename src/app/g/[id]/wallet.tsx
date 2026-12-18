@@ -12,7 +12,7 @@ import Dashboard from "./dashboard";
 import Guide from "@/components/guide";
 import Lobby from "@/components/lobby";
 import PathLog from "@/components/path-log";
-import Results from "@/components/results";
+import Results, { Ceremony } from "@/components/results";
 
 export default function Wallet({ id }: { id: string }) {
   const root = "games/" + id + "/",
@@ -61,11 +61,19 @@ export default function Wallet({ id }: { id: string }) {
         notify(data.me.history[0]?.text ?? "");
       seen.current = data.me.rev;
     }
-    if (data.room.published && !announced.current) {
+    if (
+      (data.award?.stage === 3 || data.room.published) &&
+      !announced.current
+    ) {
       announced.current = true;
       play("victory");
     }
-    polling.current = data.me?.matchCode || data.me?.live ? 650 : 2400;
+    polling.current =
+      data.room.status === "FINISHED" && !data.room.published
+        ? 850
+        : data.me?.matchCode || data.me?.live
+          ? 650
+          : 2400;
     if (data.me && data.room.status === "RUNNING" && data.room.config.arcade) {
       const t = phase(data.room, data.now);
       const next = t.open ? t.close : t.draw;
@@ -319,6 +327,8 @@ export default function Wallet({ id }: { id: string }) {
           </form>
         ) : r.status === "WAITING" ? (
           <Lobby name={me.name} room={r} />
+        ) : view.award ? (
+          <Ceremony key={view.award.stage} award={view.award} />
         ) : r.status === "FINISHED" ? (
           <section className="box">
             <h1>試合終了</h1>

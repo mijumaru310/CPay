@@ -30,8 +30,9 @@ export default function Encounter({
         </span>
       </div>
       <p>
-        {done ? "参加済み" : "近くの人とギフトQRを片方が読み取ろう！"} 各自＋
-        {rules.pair / 100}i円
+        {done ? "参加済み" : "近くの人のギフトQRを読もう！"} 各自＋
+        {rules.pair / 100}
+        {rules.points ? "pt" : "i円"}
       </p>
       <div aria-live="polite">
         <progress
@@ -45,7 +46,8 @@ export default function Encounter({
           {pairs.length >= target
             ? "達成！全員に配布済み"
             : "目標" + target + "組で全員に"}{" "}
-          ＋{rules.group / 100}円
+          ＋{rules.group / 100}
+          {rules.points ? "pt" : "円"}
         </b>
         {last && (
           <p className="text-cyan-100">

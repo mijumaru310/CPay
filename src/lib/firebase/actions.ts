@@ -16,7 +16,7 @@ import { draw, apply, market, slotSpin } from "../game/rules";
 import { grade, publicQuiz, quizFor, resolveBattle } from "./quiz";
 import { total, phase, payout } from "../game/wheel";
 import { finishDuel, flush, due } from "./settle";
-import { encounter } from "../game/encounter";
+import { encounter, eventBonus } from "../game/encounter";
 import { reward } from "../game/campaign";
 
 type Offer = {
@@ -362,20 +362,24 @@ export async function action(
             );
           }
           tx.update(ref, { encounter: event });
-          const bonus = cents(
-            reached ? c.encounter.group : 0,
-            c.encounter.pair,
-          );
-          me.balance = add(me.balance, bonus);
-          peer.balance = add(peer.balance, bonus);
-          const describe = (name: string) =>
-            name +
-            "さんとペア成立" +
-            (reached ? "・全体目標達成" : "") +
-            " ＋" +
-            format(bonus);
-          text = [text, describe(peer.name)].filter(Boolean).join(" ／ ");
-          otherText = [otherText, describe(me.name)]
+          const rewardPair = (p: Player, name: string) => {
+            const bonus = eventBonus(p.balance, c.encounter, true, reached);
+            p.balance = add(p.balance, bonus);
+            return (
+              name +
+              "さんとペア成立" +
+              (reached ? "・全体目標達成" : "") +
+              (c.encounter.points
+                ? " ＋" +
+                  (c.encounter.pair + (reached ? c.encounter.group : 0)) / 100 +
+                  "pt（変化 " +
+                  format(bonus) +
+                  "）"
+                : " ＋" + format(bonus))
+            );
+          };
+          text = [text, rewardPair(me, peer.name)].filter(Boolean).join(" ／ ");
+          otherText = [otherText, rewardPair(peer, me.name)]
             .filter(Boolean)
             .join(" ／ ");
         }
@@ -1056,10 +1060,17 @@ export async function action(
     const changes = [save(me, before, text, peer)];
     for (const p of spectators) {
       const previous = p.balance;
-      const bonus = cents(c.encounter.group);
+      const bonus = eventBonus(previous, c.encounter, false, true);
       p.balance = add(previous, bonus);
       changes.push(
-        save(p, previous, "ペアチャレンジ全体目標達成 ＋" + format(bonus)),
+        save(
+          p,
+          previous,
+          "ペアチャレンジ全体目標達成 ＋" +
+            (c.encounter.points
+              ? c.encounter.group / 100 + "pt（変化 " + format(bonus) + "）"
+              : format(bonus)),
+        ),
       );
     }
     if (peer && otherBefore && otherText)
