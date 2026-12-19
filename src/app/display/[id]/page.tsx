@@ -4,8 +4,8 @@ import { useState, useEffect } from "react";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import Plane from "@/components/plane";
-import { currentAward } from "@/lib/game/model";
-import Results, { Ceremony, steps } from "@/components/results";
+import { currentAward, nextAward, presenting } from "@/lib/game/model";
+import Results, { Ceremony } from "@/components/results";
 import { request, message, roomPath } from "@/lib/client";
 import type { Balance } from "@/lib/complex";
 import { type Room, remaining, clock } from "@/lib/game/model";
@@ -67,7 +67,7 @@ export default function Display() {
         }
         nowFinished =
           next.room.status === "FINISHED" &&
-          (!next.room.published || (next.room.stage ?? 4) < 4);
+          (!next.room.published || presenting(next.room));
         update(next);
         setBusy(false);
         show("");
@@ -85,7 +85,7 @@ export default function Display() {
   }, [id]);
   if (error || !data) return <p>{error || "読み込み中…"}</p>;
   const r = data.room;
-  const stage = r.stage ?? (r.published ? 4 : 0);
+  const stage = r.stage ?? 0;
   const m =
     r.status === "RUNNING"
       ? market(r.config.initial, r.start, r.end, now, r.config)
@@ -95,7 +95,7 @@ export default function Display() {
   return (
     <main className="max-w-6xl mx-auto px-6 py-4 text-3xl">
       <b className="text-primary text-5xl">ℂ Pay</b>
-      {r.published && stage < 4 ? (
+      {r.published && presenting(r) ? (
         <Ceremony award={currentAward(r.published, stage)} />
       ) : r.published ? (
         <Results result={r.published} />
@@ -167,7 +167,7 @@ export default function Display() {
           />
         </div>
       )}
-      {r.status === "FINISHED" && stage < 4 && (
+      {r.status === "FINISHED" && (!r.published || presenting(r)) && (
         <div className="flex flex-col items-center gap-2 mt-4 text-xl">
           {!stage && (
             <p>
@@ -180,7 +180,7 @@ export default function Display() {
             className="rounded-full bg-primary text-white font-bold px-8 py-4 disabled:opacity-60"
             onClick={() => void advance(stage)}
           >
-            {busy ? "同期中…" : steps[stage]}
+            {busy ? "同期中…" : nextAward(r.published, stage)}
           </button>
           {problem && <p role="alert">{problem}</p>}
         </div>

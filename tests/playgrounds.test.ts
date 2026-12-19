@@ -104,7 +104,13 @@ test("Y3 simulation preserves balance and shows both chance outcomes", () => {
 });
 
 import { shopLabel } from "../src/lib/game/campaign";
-import { standings, type Player, type Room } from "../src/lib/game/model";
+import {
+  currentAward,
+  awardOrder,
+  standings,
+  type Player,
+  type Room,
+} from "../src/lib/game/model";
 test("Z3 Z4 shopLabel and standings award metrics", () => {
   const label = shopLabel([
     "rotate_p60",
@@ -170,4 +176,42 @@ test("Z3 Z4 shopLabel and standings award metrics", () => {
   assert.equal(standings(room, [player], 6000, 600000).rows[0].distance, 0);
   assert.equal(res.rows[0].marketHits, 1);
   assert.equal(res.rows[0].gambleCount, 1);
+  assert.equal(currentAward(res, 3).winners, "該当なし");
+  const entry = player.history[0];
+  const sample: Player = {
+    ...player,
+    history: [
+      { ...entry, at: 5000, usedSkill: "imaginary" },
+      { ...entry, at: 4000, text: "使用　FAKE" },
+      { ...entry, at: 3000, usedSkill: "reverse" },
+      { ...entry, at: 2000, usedSkill: "reverse" },
+      { ...entry, at: 1000, usedSkill: "real_bonus" },
+      { ...entry, at: 999, usedSkill: "double" },
+    ],
+  };
+  const winners = standings(
+    room,
+    [
+      sample,
+      { ...sample, name: "B", id: "b" },
+      { ...player, name: "C", id: "c" },
+    ],
+    1000,
+    5000,
+  );
+  assert.equal(winners.rows.find((x) => x.name === "A")?.skillCount, 2);
+  assert.deepEqual(currentAward(winners, 3).winners.split("・").sort(), [
+    "A",
+    "B",
+  ]);
+  assert.equal(currentAward(winners, 3).detail, "使用カード 2種類");
+  assert.equal(currentAward(winners, 4).key, "champion");
+  const legacy = standings(
+    { ...room, config: { ...game, skillMaster: false } },
+    [sample],
+    1000,
+    5000,
+  );
+  assert.equal(awardOrder(legacy).length, 3);
+  assert.equal(currentAward(legacy, 3).key, "champion");
 });

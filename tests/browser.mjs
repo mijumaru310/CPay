@@ -407,15 +407,24 @@ try {
   const box = await launch.boundingBox();
   assert.ok(box && box.y + box.height <= projector.viewportSize().height);
   assert.ok(!(await projector.locator("body").innerText()).includes("あおい"));
+  await wait(admin, /スキルマスター賞.*あおい.*1種類/);
   if (natural) await click(admin, "この集計で結果発表を始める");
   else await click(projector, "結果発表を始める");
   for (const [i, title] of [
     "一度に一番増やしたで賞",
     "たくさん移動したで賞",
+    "スキルマスター賞",
     "優勝",
   ].entries()) {
     for (const page of [projector, a, b]) {
       await page.getByRole("heading", { name: title, exact: true }).waitFor();
+      if (i === 2) {
+        await page
+          .locator(".ceremony strong")
+          .filter({ hasText: "あおい" })
+          .waitFor();
+        await wait(page, /使用カード 1種類/);
+      }
       assert.equal(await page.locator(".standings").count(), 0);
     }
     if (i === 1) {
@@ -425,9 +434,10 @@ try {
     await projector.waitForTimeout(1100);
     await projector.screenshot({ path: ".local/award" + i + ".png" });
     await a.screenshot({ path: ".local/award-phone" + i + ".png" });
-    await click(projector, i === 2 ? "総合ランキングを表示" : /^次へ/);
+    await click(projector, i === 3 ? "総合ランキングを表示" : /^次へ/);
   }
   await wait(projector, "総合ランキング");
+  await wait(projector, /スキルマスター賞.*あおい.*1種類/);
   await wait(a, "残高の軌跡");
   const log = a.locator(".path-log");
   assert.ok((await log.locator("svg").boundingBox()).width > 240);

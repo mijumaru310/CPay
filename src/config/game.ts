@@ -1,6 +1,7 @@
 import { skills, ids, effects, type Skill } from "./skills";
 export const game = {
-  version: "0.9.1",
+  version: "0.9.2",
+  skillMaster: true,
   arcade: {
     duel: 30000,
     fee: 0.2,

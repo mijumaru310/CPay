@@ -1,10 +1,17 @@
-import { currentAward, type View, type Result } from "@/lib/game/model";
+import {
+  awardOrder,
+  currentAward,
+  type View,
+  type Result,
+} from "@/lib/game/model";
 import { jst } from "@/lib/client";
 import { format, magnitude } from "@/lib/complex";
 import { Sparks } from "./reveal";
 export default function Results({ result: r }: { result: Result }) {
   const champions = r.rows.filter((x) => x.rank === 1);
-  const awards = [1, 2].map((stage) => currentAward(r, stage));
+  const awards = awardOrder(r)
+    .slice(0, -1)
+    .map((_, i) => currentAward(r, i + 1));
   return (
     <section className="standings">
       {champions.length > 0 && (
@@ -71,14 +78,16 @@ export function Ceremony({ award }: { award: NonNullable<View["award"]> }) {
     <section
       key={award.stage}
       className="champions ceremony"
-      data-stage={award.stage}
+      data-award={award.key}
       role="status"
       aria-atomic="true"
       ref={resetPosition}
     >
       <Sparks />
-      <small>ℂ Pay　／　結果発表　{award.stage} / 3</small>
-      {award.stage === 3 ? (
+      <small>
+        ℂ Pay　／　結果発表　{award.stage} / {award.total}
+      </small>
+      {award.key === "champion" ? (
         <Cup />
       ) : (
         <svg
@@ -92,7 +101,11 @@ export function Ceremony({ award }: { award: NonNullable<View["award"]> }) {
           aria-hidden="true"
         >
           <circle cx="50" cy="50" r="46" opacity=".45" />
-          {award.stage === 1 ? (
+          {award.key === "skillCount" ? (
+            <>
+              <path d="M27 32 50 21 73 32 50 43Z M27 46 50 57 73 46 M27 60 50 71 73 60" />
+            </>
+          ) : award.key === "leap" ? (
             <path d="M22 66 41 46 54 57 76 32 M55 32H76V53" />
           ) : (
             <>
@@ -115,9 +128,3 @@ export function Ceremony({ award }: { award: NonNullable<View["award"]> }) {
     </section>
   );
 }
-export const steps = [
-  "結果発表を始める",
-  "次へ　たくさん移動したで賞",
-  "次へ　優勝",
-  "総合ランキングを表示",
-];

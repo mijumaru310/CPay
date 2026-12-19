@@ -228,6 +228,7 @@ export async function action(
       otherText = "",
       code = "";
     let acquired: Skill | null = null;
+    let usedSkill: Skill | undefined;
     let marketHit = false;
     let gamble = false;
     switch (kind) {
@@ -733,6 +734,7 @@ export async function action(
         const card = getCard(me, b.itemId);
         check(!card.code, "取引待ちのカードです");
         me.balance = apply(before, card.skill, c, b.angle, rolls[0]);
+        usedSkill = card.skill;
         if (card.skill === "schrodinger") gamble = true;
         remove(me, card);
         text =
@@ -1042,6 +1044,7 @@ export async function action(
       const entry = {
         at,
         text: message,
+        ...(usedSkill && p.id === pid ? { usedSkill } : {}),
         ...(kind === "bankruptcy"
           ? { notice: "自己破産しました" }
           : kind === "draw" && acquired && c.skills[acquired].rarity === "SSR"

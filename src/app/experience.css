@@ -1332,10 +1332,13 @@ body:has(.manual[open]) {
 .ceremony .sparks {
   opacity: 0.65;
 }
-.ceremony[data-stage="2"] {
+.ceremony[data-award="distance"] {
   --medal: #e1c0ff;
 }
-.ceremony[data-stage="3"] {
+.ceremony[data-award="skillCount"] {
+  --medal: #8affcc;
+}
+.ceremony[data-award="champion"] {
   --medal: #ffdf87;
 }
 .ceremony small,

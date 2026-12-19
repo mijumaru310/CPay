@@ -3,6 +3,7 @@ import { type Skill } from "../../config/skills";
 import { type Balance, rank, magnitude } from "../complex";
 export type Card = { id: string; skill: Skill; code?: string };
 export type Entry = {
+  usedSkill?: Skill;
   at: number;
   before: Balance;
   after: Balance;
@@ -91,6 +92,7 @@ export function totalTrades(player: Player) {
   return player.history.filter((e) => !!e.peer).length;
 }
 export type Standing = {
+  skillCount?: number;
   name: string;
   balance: Balance;
   rank: number;
@@ -101,6 +103,7 @@ export type Standing = {
   gambleCount?: number;
 };
 export type Result = {
+  skillMaster?: boolean;
   from: number;
   to: number;
   sales: number;
@@ -185,12 +188,25 @@ export function standings(
                 ...inRange.map((e) => magnitude(e.after) - magnitude(e.before)),
               ),
           ) / 100,
+        ...(room.config.skillMaster
+          ? {
+              skillCount: new Set(
+                inRange.flatMap((e) => (e.usedSkill ? [e.usedSkill] : [])),
+              ).size,
+            }
+          : {}),
         contacts: new Set(trades.map((e) => e.peer)).size,
         marketHits: inRange.filter((e) => e.marketHit).length,
         gambleCount: inRange.filter((e) => e.gamble).length,
       };
     });
-  return { from, to, sales: sales / 2, rows: rank(rows) };
+  return {
+    ...(room.config.skillMaster ? { skillMaster: true } : {}),
+    from,
+    to,
+    sales: sales / 2,
+    rows: rank(rows),
+  };
 }
 export function remaining(room: Room, now: number) {
   return Math.max(0, Math.ceil((room.end - now) / 1000));
@@ -199,23 +215,33 @@ export function clock(seconds: number) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
+const titles = {
+  leap: "一度に一番増やしたで賞",
+  distance: "たくさん移動したで賞",
+  skillCount: "スキルマスター賞",
+  champion: "優勝",
+};
+export function awardOrder(result: Result) {
+  return result.skillMaster
+    ? (["leap", "distance", "skillCount", "champion"] as const)
+    : (["leap", "distance", "champion"] as const);
+}
 export function currentAward(result: Result, stage: number) {
+  const order = awardOrder(result);
+  const key = order[stage - 1];
+  const base = { stage, key, total: order.length, title: titles[key] };
   const rows = result.rows;
-  if (stage === 3) {
+  if (key === "champion") {
     const top = rows.filter((x) => x.rank === 1);
     return {
-      stage,
-      title: "優勝",
+      ...base,
       winners: top.map((x) => x.name).join("・") || "該当なし",
       detail: top.length ? magnitude(top[0].balance).toFixed(2) + " pt" : "",
     };
   }
-  const leap = stage === 1;
-  const key = leap ? "leap" : "distance";
   const best = Math.max(0, ...rows.map((x) => x[key] ?? 0));
   return {
-    stage,
-    title: leap ? "一度に一番増やしたで賞" : "たくさん移動したで賞",
+    ...base,
     winners: best
       ? rows
           .filter((x) => x[key] === best)
@@ -223,8 +249,22 @@ export function currentAward(result: Result, stage: number) {
           .join("・")
       : "該当なし",
     detail:
-      (leap ? "最大アップ +" : "総移動 ") +
-      best.toFixed(2) +
-      (leap ? "点" : ""),
+      key === "skillCount"
+        ? "使用カード " + best + "種類"
+        : key === "leap"
+          ? "最大アップ +" + best.toFixed(2) + "点"
+          : "総移動 " + best.toFixed(2),
   };
+}
+export function nextAward(result: Result | null, stage = 0) {
+  if (!result) return "結果発表を始める";
+  const key = awardOrder(result)[stage];
+  return key ? "次へ　" + titles[key] : "総合ランキングを表示";
+}
+export function presenting(room: Room) {
+  return (
+    !!room.published &&
+    !!room.stage &&
+    room.stage <= awardOrder(room.published).length
+  );
 }

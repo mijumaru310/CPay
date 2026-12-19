@@ -3,7 +3,8 @@ import { totalTrades } from "@/lib/game/model";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Button } from "@/components/ui/button";
-import Results, { steps } from "@/components/results";
+import { nextAward, presenting } from "@/lib/game/model";
+import Results from "@/components/results";
 import Plane from "@/components/plane";
 import { request, RequestError, message, jst, roomPath } from "@/lib/client";
 import { type Room, type View, clock, remaining } from "@/lib/game/model";
@@ -390,11 +391,11 @@ export default function Admin() {
                       <h2>結果発表</h2>
                       {r.published ? (
                         <>
-                          {r.stage && r.stage < 4 ? (
+                          {presenting(r) ? (
                             <Button
                               onClick={() => act("advance", { index: r.stage })}
                             >
-                              {steps[r.stage]}
+                              {nextAward(r.published, r.stage)}
                             </Button>
                           ) : null}
                           <Results result={r.published} />
@@ -403,7 +404,9 @@ export default function Admin() {
                         <>
                           <p>
                             {jst(r.start)}{" "}
-                            からの経過秒数で指定します。順位は終了時点の残高、取引・移動距離・最大増分は区間内で集計します。
+                            からの経過秒数で指定します。順位は終了時点の残高、取引・移動距離・最大増分
+                            {r.config.skillMaster ? "・使用カードの種類数" : ""}
+                            は区間内で集計します。
                           </p>
                           <div className="flex gap-2 items-center flex-wrap">
                             開始

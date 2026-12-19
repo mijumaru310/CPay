@@ -62,7 +62,7 @@ export default function Wallet({ id }: { id: string }) {
       seen.current = data.me.rev;
     }
     if (
-      (data.award?.stage === 3 || data.room.published) &&
+      (data.award?.key === "champion" || data.room.published) &&
       !announced.current
     ) {
       announced.current = true;

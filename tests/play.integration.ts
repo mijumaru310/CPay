@@ -23,6 +23,7 @@ export async function play() {
   await roomRef(id).update({
     "config.arcade": null,
     "config.version": "0.7.0",
+    "config.skillMaster": false,
   });
   await manage(id, "start", op());
   const p = await get(),
@@ -48,6 +49,10 @@ export async function play() {
   assert.equal((await get()).draws, 1);
   const { code } = await act(a, "list", { itemId });
   await assert.rejects(act(a, "use", { itemId }));
+  assert.deepEqual(
+    (await get()).history.flatMap((e) => (e.usedSkill ? [e.usedSkill] : [])),
+    ["reverse"],
+  );
   await assert.rejects(act(a, "list", { itemId }));
   await assert.rejects(act(a, "buy", { code }));
   assert.equal((await lookup(id, b, code)).skill, "real_bonus");

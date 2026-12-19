@@ -14,7 +14,13 @@ import {
 import { publicQuiz, quizFor } from "./quiz";
 import { settle, flush } from "./settle";
 import { game } from "../../config/game";
-import { type Room, type Player, standings, currentAward } from "../game/model";
+import {
+  type Room,
+  type Player,
+  standings,
+  presenting,
+  currentAward,
+} from "../game/model";
 import { shopIds } from "../game/campaign";
 
 export const hash = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -237,7 +243,7 @@ export async function manage(id: string, action: string, b: Input) {
         r.status === "FINISHED" &&
           r.published &&
           r.stage &&
-          r.stage < 4 &&
+          presenting(r) &&
           r.stage === b.index,
         "発表の進行状況をご確認ください",
       );
@@ -355,7 +361,7 @@ async function project(
   }
   const me = (await col.doc(pid).get()).data() as Player | undefined;
   const award =
-    me && room.published && room.stage && room.stage < 4
+    me && room.published && room.stage && presenting(room)
       ? currentAward(room.published, room.stage)
       : undefined;
   return {
